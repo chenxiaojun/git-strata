@@ -9,7 +9,7 @@ export async function history(git: Git, sha: string) {
   const main: Commit[] = []
   let next = sha
   // 拓扑逆序保证子节点先于父节点读入，保留旁支元数据供钻探。
-  for await (const line of git.records(['log', '--topo-order', '--no-notes',
+  for await (const line of git.records(['log', '--encoding=UTF-8', '--topo-order', '--no-notes',
     '--format=%H %P%x09%at%x09%ct%x09%s', sha, '--'], '\n')) {
     const [refs, author, time, ...title] = line.split('\t')
     const [id, first] = refs.split(' ')
@@ -33,7 +33,7 @@ export interface Change {
 }
 
 export async function* changes(git: Git, sha: string) {
-  const records = git.records(['log', '--first-parent', '--reverse', '--diff-merges=first-parent',
+  const records = git.records(['log', '--encoding=UTF-8', '--first-parent', '--reverse', '--diff-merges=first-parent',
     '--root', '--raw', '-z', '--no-abbrev', '--no-notes', '-M', ...diffFlags, '--format=@%H', sha, '--'])
   let id = ''
   let files: Change[] = []

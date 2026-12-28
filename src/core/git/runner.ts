@@ -16,8 +16,11 @@ const environment = {
 
 async function* execute(cwd: string, args: string[], input: string, signal?: AbortSignal) {
   signal?.throwIfAborted()
+  // Git 2.34 仍会先打开已配置的文件，需在 blame 解析参数时清空列表。
+  if (args[0] === 'blame') args = ['blame', '--no-ignore-revs-file', ...args.slice(1)]
   const proc = spawn('git', ['--no-pager', '-c', 'core.fsmonitor=false',
-    '-c', 'color.ui=false', '-c', 'maintenance.auto=false', '-c', 'log.showSignature=false', ...args],
+    '-c', 'color.ui=false', '-c', 'maintenance.auto=false', '-c', 'log.showSignature=false',
+    '-c', 'blame.ignoreRevsFile=', ...args],
     { cwd, env: environment, signal })
   const exit = once(proc, 'close').catch(error => [error])
   let error = ''

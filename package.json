@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "Explore surviving lines in Git history as interactive, offline geological layers.",
   "license": "MIT",
+  "author": "Ricky",
+  "keywords": ["git", "visualization", "strata", "history", "cli", "codebase"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenxiaojun/git-strata.git"
+  },
+  "homepage": "https://github.com/chenxiaojun/git-strata",
+  "bugs": {
+    "url": "https://github.com/chenxiaojun/git-strata/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"

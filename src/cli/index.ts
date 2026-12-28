@@ -13,7 +13,10 @@ async function main() {
   }
   const { server, url } = await serve(html, options.port)
   console.log(url)
-  process.once('SIGINT', () => server.close())
+  process.once('SIGINT', () => {
+    server.close()
+    server.closeAllConnections?.()
+  })
   if (options.open) openBrowser(url)
 }
 

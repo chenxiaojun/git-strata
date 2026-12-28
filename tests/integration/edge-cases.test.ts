@@ -1,8 +1,26 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { analyze } from '../../src/core/analyzer.js'
+import { fixtureGit } from '../../src/core/git/runner.js'
 import { cli, jsonReport } from '../fixtures/cli.js'
-import { withRepo } from '../fixtures/repository.js'
+import { options, withRepo } from '../fixtures/repository.js'
+
+test.each(['存在', '不存在'])('blame.ignoreRevsFile 指向%s的文件时各切片年份归属不变', async state => {
+  await withRepo([
+    { year: 2018, files: { 'a.ts': 'const a = 1\n' } },
+    { year: 2020, files: { 'a.ts': 'const a = 2\n' } }
+  ], async path => {
+    const { report: baseline } = await analyze(options(path))
+    const expected = baseline.snapshots.map(s => s.cohortLines)
+    expect(expected).toEqual([{ 2018: 1 }, { 2020: 1 }])
+    const file = join(path, 'ignore-revs')
+    if (state === '存在') await writeFile(file, baseline.repository.headSha + '\n')
+    await fixtureGit(path, ['config', '--local', 'blame.ignoreRevsFile', file])
+    const { report } = await analyze(options(path))
+    expect(report.snapshots.map(s => s.cohortLines)).toEqual(expected)
+  })
+})
 
 test('空仓库与全过滤快照可区分', async () => {
   await withRepo([], async path => {
