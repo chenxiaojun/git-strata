@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "module": "ESNext", "moduleResolution": "Bundler", "types": [] },
-  "include": ["src/shared", "src/web"]
+  "compilerOptions": { "module": "ESNext", "moduleResolution": "Bundler", "types": ["vite/client"] },
+  "include": ["src/shared", "src/web", "tests/web", "tests/fixtures/report.ts", "vite.config.ts"]
 }

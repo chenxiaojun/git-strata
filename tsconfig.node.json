@@ -6,5 +6,6 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["src/cli", "src/core", "src/shared", "tests", "scripts/benchmark.mjs", "vitest.config.ts"]
+  "include": ["src/cli", "src/core", "src/shared", "tests", "scripts/benchmark.mjs", "vitest.config.ts"],
+  "exclude": ["tests/web", "tests/fixtures/report.ts"]
 }

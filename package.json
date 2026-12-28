@@ -13,12 +13,22 @@
     "analyze": "tsx src/cli/index.ts",
     "bench": "node --import tsx scripts/benchmark.mjs",
     "typecheck:node": "tsc -p tsconfig.node.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:web": "vite",
+    "typecheck:web": "vue-tsc -p tsconfig.web.json",
+    "build:web": "vite build"
   },
   "devDependencies": {
     "@types/node": "22",
     "tsx": "4",
     "typescript": "5.9",
-    "vitest": "4"
+    "vitest": "4",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "vite": "8.4.6",
+    "vue-tsc": "^3.0.0",
+    "happy-dom": "^20.0.0"
+  },
+  "dependencies": {
+    "vue": "^3.5.0"
   }
 }
