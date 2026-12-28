@@ -1,0 +1,24 @@
+{
+  "name": "git-strata",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@9.15.3",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "analyze": "tsx src/cli/index.ts",
+    "bench": "node --import tsx scripts/benchmark.mjs",
+    "typecheck:node": "tsc -p tsconfig.node.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22",
+    "tsx": "4",
+    "typescript": "5.9",
+    "vitest": "4"
+  }
+}

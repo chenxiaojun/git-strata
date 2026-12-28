@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["src/cli", "src/core", "src/shared", "tests", "scripts/benchmark.mjs", "vitest.config.ts"]
+}
