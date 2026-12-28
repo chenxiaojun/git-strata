@@ -25,3 +25,4 @@ export function geometry(snapshots: Snapshot[], cohorts: number[], width: number
 export type Selection =
   | { kind: 'layer'; year: number; sha: string }
   | { kind: 'fault'; from: string; to: string }
+  | { kind: 'hotspot'; path: string }

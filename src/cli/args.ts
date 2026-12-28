@@ -10,6 +10,7 @@ export function args(argv: string[]) {
   const { positionals, values } = parseArgs({
     args: argv, allowPositionals: true,
     options: {
+      json: { type: 'boolean' },
       slices: { type: 'string', default: '36' },
       branch: { type: 'string', default: 'HEAD' },
       'no-cache': { type: 'boolean' },
@@ -25,6 +26,6 @@ export function args(argv: string[]) {
   if (values.force && !values.out) throw new Error('--force 需要与 --out 一起使用')
   return {
     path: positionals[0] ?? '.', branch: values.branch, slices: positive(values.slices, 'slices'),
-    cache: !values['no-cache'], out: values.out, force: !!values.force, port, open: !values['no-open']
+    json: values.json, cache: !values['no-cache'], out: values.out, force: !!values.force, port, open: !values['no-open']
   }
 }

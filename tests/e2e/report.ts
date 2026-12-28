@@ -1,0 +1,35 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { pathToFileURL } from 'node:url'
+import { test as base, expect } from '@playwright/test'
+import { withRepo } from '../fixtures/repository.js'
+
+export const subject = '</script><script>window.injected=true</script>'
+export const test = base.extend<{ offlineUrl: string }>({
+  offlineUrl: async ({ page, context }, use, info) => {
+    const target = info.outputPath('fixture.html')
+    const revisions = Array.from({ length: 7 }, (_, i) => ({
+      files: { 'lib/rock.ts': i === 0 ? 'base\n' : 'base\n' + i + '\n' },
+      subject: i === 1 ? subject : 'change ' + i,
+      year: 2020
+    }))
+    await withRepo(revisions, async path => {
+      await promisify(execFile)(process.execPath, ['dist/cli/index.js', path, '--no-cache', '--out', target])
+    })
+    await context.setOffline(true)
+    const requests: string[] = []
+    const errors: string[] = []
+    page.on('request', req => {
+      if (!req.isNavigationRequest() && !/^(data:|blob:)/.test(req.url())) requests.push(req.url())
+    })
+    page.on('pageerror', err => errors.push(err.message))
+    const url = pathToFileURL(target).href
+    await page.goto(url)
+    await expect(page.locator('.layer')).toHaveCount(1)
+    await use(url)
+    expect(errors).toEqual([])
+    expect(requests).toEqual([])
+  }
+})
+
+export { expect }

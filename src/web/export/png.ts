@@ -1,0 +1,74 @@
+import type { StrataReport } from '../../shared/schema'
+import type { Labels } from '../i18n/en'
+import { download } from './html'
+
+function standalone(svg: SVGSVGElement) {
+  const copy = svg.cloneNode(true) as SVGSVGElement
+  const originals = svg.querySelectorAll('*')
+  copy.querySelectorAll('*').forEach((el, i) => {
+    const css = getComputedStyle(originals[i])
+    for (const prop of ['fill', 'stroke', 'stroke-width', 'font-size', 'font-family', 'color']) {
+      // 保留本 SVG 内的纹理引用，避免浏览器将其展开为当前页面的绝对 URL。
+      if (el.getAttribute(prop)?.startsWith('url(#')) continue
+      el.setAttribute(prop, css.getPropertyValue(prop))
+    }
+  })
+  copy.querySelector('.crosshair')?.remove()
+  copy.setAttribute('preserveAspectRatio', 'none')
+  return copy
+}
+
+export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Labels) {
+  const css = getComputedStyle(svg)
+  const width = Math.round(svg.viewBox.baseVal.width)
+  const height = Math.round(svg.viewBox.baseVal.height)
+  const years = [...report.cohorts].sort((a, b) => a - b)
+  const columns = Math.max(1, Math.floor((width - 32) / 78))
+  const rows = Math.ceil(years.length / columns)
+  const top = 72
+  const footer = 36 + rows * 22
+  // 常规海报沿用画布逻辑尺寸，长图例额外换行，保留足够的剖面空间。
+  const posterHeight = Math.max(height, top + 200 + footer)
+  const graphHeight = posterHeight - top - footer
+  const copy = standalone(svg)
+  // 只压缩剖面高度，刻度文字围绕各自的基线反向缩放。
+  for (const label of copy.querySelectorAll('text')) {
+    const y = Number(label.getAttribute('y'))
+    label.setAttribute('transform', `translate(0 ${y}) scale(1 ${height / graphHeight}) translate(0 ${-y})`)
+  }
+  copy.setAttribute('width', String(width * 2))
+  copy.setAttribute('height', String(graphHeight * 2))
+  const source = new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' })
+  const image = new Image()
+  image.src = URL.createObjectURL(source)
+  try {
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = width * 2
+    canvas.height = posterHeight * 2
+    const ctx = canvas.getContext('2d')!
+    ctx.scale(2, 2)
+    ctx.fillStyle = css.getPropertyValue('--paper')
+    ctx.fillRect(0, 0, width, posterHeight)
+    ctx.drawImage(image, 0, top, width, graphHeight)
+    ctx.fillStyle = css.getPropertyValue('--ink')
+    ctx.font = 'bold 22px Georgia, serif'
+    ctx.fillText(report.repository.name + ' · ' + report.repository.branch, 16, 32, width - 32)
+    ctx.font = '13px monospace'
+    const meta = [t.section, t.lines + ' ' + report.summary.totalLines.toLocaleString(t.locale),
+      t.commits + ' ' + report.summary.commitCount.toLocaleString(t.locale)]
+    ctx.fillText(meta.join('  /  '), 16, 57, width - 32)
+    ctx.fillText(t.cohorts, 16, posterHeight - footer + 12)
+    years.forEach((year, i) => {
+      const x = 16 + (i % columns) * 78
+      const y = posterHeight - footer + 34 + Math.floor(i / columns) * 22
+      ctx.fillStyle = css.getPropertyValue('--rock-' + i % 8)
+      ctx.fillRect(x, y - 10, 20, 11)
+      ctx.fillStyle = css.getPropertyValue('--ink')
+      ctx.fillText(String(year), x + 26, y)
+    })
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(data => data ? resolve(data) : reject(new Error('PNG 编码失败')), 'image/png'))
+    download(blob, 'git-strata.png')
+  } finally { URL.revokeObjectURL(image.src) }
+}

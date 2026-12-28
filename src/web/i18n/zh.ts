@@ -7,5 +7,9 @@ export const zh: Labels = {
   empty: '仓库中暂无提交。', zero: '采样历史中没有存活代码行。',
   dark: '切换至深色主题', light: '切换至浅色主题', language: '切换至英文',
   date: '切片日期', cohort: '写入年份', fault: '净变动率', unit: '千行 KLOC',
-  hint: '悬停查看切片读数', total: '总行数', threshold: '阈值'
+  hint: '悬停查看切片读数', total: '总行数', threshold: '阈值',
+  drill: '岩芯钻探', close: '关闭', hotspots: '高频返工热点', changes: '修改次数',
+  top: '前', minimum: '最低次数', cutoff: '分界值', directories: '目录',
+  related: '关联提交', none: '暂无记录', before: '变化前', after: '变化后',
+  delta: '净变化行数', png: '导出 PNG', html: '导出 HTML', failure: '导出失败'
 }

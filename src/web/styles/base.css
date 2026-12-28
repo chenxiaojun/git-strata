@@ -80,3 +80,19 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
   .sample { order: 1; width: 100%; border: none; padding: 0; }
   .frame { height: 350px; }
 }
+.exports { display: flex; margin-left: auto; gap: 8px; }
+.exports button { padding: 0 14px; border: 1px solid var(--ink); }
+.exports .html { background: var(--ink); color: var(--paper); }
+.exports button:disabled { opacity: .5; cursor: default; }
+.language { margin-left: 0; }
+.hotspots { margin-top: 30px; }
+.hotspots h2 { margin-bottom: 12px; }
+.hotspots button { width: 100%; padding: 12px 0; justify-content: space-between; border-top: 1px solid var(--rule); }
+.hotspots code { overflow-wrap: anywhere; text-align: left; }
+.hotspots span { color: var(--accent); flex-shrink: 0; }
+@media (max-width: 800px) {
+  .tools { flex-wrap: wrap; padding-block: 10px; gap: 10px; }
+  .exports { order: 2; width: 100%; }
+  .exports button { flex: 1; }
+  .language { margin-left: auto; }
+}

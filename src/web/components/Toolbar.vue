@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Labels } from '../i18n/en'
 
-defineProps<{ t: Labels; sample: boolean }>()
+defineProps<{ t: Labels; sample: boolean; html: boolean; png: boolean }>()
+defineEmits<{ save: [format: 'html' | 'png'] }>()
 const dark = defineModel<boolean>('dark', { required: true })
 const chinese = defineModel<boolean>('chinese', { required: true })
 </script>
@@ -17,6 +18,10 @@ const chinese = defineModel<boolean>('chinese', { required: true })
         git-strata
       </div>
       <span v-if="sample" class="sample">{{ t.sample }}</span>
+      <div class="exports">
+        <button class="png" :disabled="!png" @click="$emit('save', 'png')">{{ t.png }}</button>
+        <button class="html" :disabled="!html" @click="$emit('save', 'html')">{{ t.html }}</button>
+      </div>
       <button class="language" :aria-label="t.language" :title="t.language" @click="chinese = !chinese">
         <span :class="{ active: !chinese }">EN</span><span aria-hidden="true">/</span><span :class="{ active: chinese }">ZH</span>
       </button>

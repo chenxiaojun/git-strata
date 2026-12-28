@@ -2,15 +2,36 @@
 import { computed, ref, watchEffect } from 'vue'
 import type { StrataReport } from '../shared/schema'
 import type { Selection } from './chart/geometry'
+import type { Preferences } from '../shared/html'
+import { exportHtml } from './export/html'
+import { exportPng } from './export/png'
+import DrillDrawer from './components/DrillDrawer.vue'
 import Toolbar from './components/Toolbar.vue'
 import StrataChart from './components/StrataChart.vue'
 import { en } from './i18n/en'
 import { zh } from './i18n/zh'
 
-const props = defineProps<{ report: StrataReport; sample?: boolean }>()
+const props = defineProps<{ report: StrataReport; sample?: boolean; shell?: string; preferences?: Preferences }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
-const dark = ref(false)
-const chinese = ref(false)
+const dark = ref(props.preferences?.dark ?? false)
+const chinese = ref(props.preferences?.chinese ?? false)
+const selected = ref<Selection>()
+const sheet = ref<HTMLElement>()
+const failed = ref(false)
+function select(selection: Selection) {
+  selected.value = selection
+  emit('select', selection)
+}
+async function save(format: 'html' | 'png') {
+  failed.value = false
+  try {
+    if (format === 'html') exportHtml(props.shell!, props.report, { dark: dark.value, chinese: chinese.value })
+    else await exportPng(sheet.value!.querySelector('svg.plot')!, props.report, t.value)
+  } catch (error) {
+    failed.value = true
+    console.error(error)
+  }
+}
 const t = computed(() => chinese.value ? zh : en)
 watchEffect(() => { document.documentElement.lang = t.value.locale })
 const stats = computed(() => [
@@ -22,9 +43,11 @@ const stats = computed(() => [
 </script>
 
 <template>
-  <div class="sheet" :data-theme="dark ? 'dark' : 'light'">
-    <Toolbar v-model:dark="dark" v-model:chinese="chinese" :t="t" :sample="!!sample"/>
+  <div ref="sheet" class="sheet" :data-theme="dark ? 'dark' : 'light'">
+    <Toolbar v-model:dark="dark" v-model:chinese="chinese" :t="t" :sample="!!sample"
+      :png="report.snapshots.some(s => s.totalLines > 0)" :html="!!shell" @save="save"/>
     <main class="wrap">
+      <p v-if="failed" role="alert" class="warning">{{ t.failure }}</p>
       <section class="info">
         <div class="repository">
           <h1>{{ report.repository.name }}</h1>
@@ -42,7 +65,14 @@ const stats = computed(() => [
         </dl>
       </section>
       <p v-if="report.repository.shallow" class="warning">{{ t.shallow }}</p>
-      <StrataChart :report="report" :t="t" @select="emit('select', $event)"/>
+      <StrataChart :report="report" :t="t" @select="select"/>
+      <section v-if="report.hotspots.length" class="hotspots">
+        <h2>{{ t.hotspots }} · {{ report.hotspots.length }}</h2>
+        <button v-for="item in report.hotspots" :key="item.path" @click="select({ kind: 'hotspot', path: item.path })">
+          <code>{{ item.path }}</code><span>{{ t.changes }} · {{ item.count }} ↗</span>
+        </button>
+      </section>
+      <DrillDrawer v-if="selected" :report="report" :selection="selected" :t="t" @close="selected = undefined"/>
     </main>
   </div>
 </template>
