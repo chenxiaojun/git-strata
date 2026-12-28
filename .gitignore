@@ -1,0 +1,33 @@
+# AI 协作与内部过程文档（不公开）
+.ai/
+AGENTS.md
+CLAUDE.md
+.cursorrules
+.codex/
+.claude/
+
+# Node / Vite / 前端构建产物
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# 本地运行与导出测试产物
+strata.html
+*.strata.html
+*.png
+# 后续若需提交 assets/ 下的演示图，可取消下一行的注释
+# !assets/**/*.png
+.cache/
+
+# 系统、编辑器与环境变量
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
