@@ -16,7 +16,10 @@ export async function serve(html: string, port = 0) {
     res.end(html)
   })
   server.listen(port, host)
-  await once(server, 'listening')
+  await once(server, 'listening').catch(error => {
+    if (error.code === 'EADDRINUSE') throw new Error(`端口 ${port} 已被占用，请更换 --port 或省略该参数`)
+    throw error
+  })
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('无法获取本地服务端口')
   const url = `http://${host}:${address.port}/`

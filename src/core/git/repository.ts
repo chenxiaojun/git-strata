@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { Git, GitError } from './runner.js'
 
@@ -12,6 +12,11 @@ async function optional(git: Git, ...args: string[]) {
 }
 
 export async function repository(git: Git, branch: string) {
+  const dir = await stat(git.cwd).catch(error => {
+    if (error.code === 'ENOENT') throw new Error(`仓库路径不存在：${git.cwd}`)
+    throw error
+  })
+  if (!dir.isDirectory()) throw new Error(`仓库路径不是目录：${git.cwd}`)
   const root = await git.text('rev-parse', '--show-toplevel').catch(error => {
     if (error instanceof GitError) throw new Error('目标目录不是 Git 工作仓库')
     throw error
@@ -26,7 +31,8 @@ export async function repository(git: Git, branch: string) {
   const boundary = shallow
     ? await readFile(resolve(root, await git.text('rev-parse', '--git-path', 'shallow')), 'utf8') : ''
   const ref = branch === 'HEAD' ? branch : 'refs/heads/' + branch
-  if (branch !== 'HEAD') await git.text('check-ref-format', ref)
+  if (branch !== 'HEAD' && await optional(git, 'check-ref-format', ref) === null)
+    throw new Error(`分支名无效：${branch}`)
   const headSha = await optional(git, 'rev-parse', '--verify', '--quiet', '--end-of-options', ref + '^{commit}')
   const name = branch === 'HEAD' ? await optional(git, 'symbolic-ref', '--short', '-q', 'HEAD') : branch
   if (!headSha && (branch !== 'HEAD' || !name)) throw new Error(`分支不存在：${branch}`)

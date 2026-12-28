@@ -18,8 +18,7 @@ coverage/
 strata.html
 *.strata.html
 *.png
-# 后续若需提交 assets/ 下的演示图，可取消下一行的注释
-# !assets/**/*.png
+!assets/**/*.png
 .cache/
 
 # 系统、编辑器与环境变量

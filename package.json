@@ -1,6 +1,8 @@
 {
   "name": "git-strata",
   "version": "0.1.0",
+  "description": "Explore surviving lines in Git history as interactive, offline geological layers.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -8,11 +10,18 @@
   "packageManager": "pnpm@9.15.3",
   "files": [
     "dist/cli/index.js",
-    "dist/web/template.html"
+    "dist/web/template.html",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "assets/light.png",
+    "assets/dark.png"
   ],
   "scripts": {
     "analyze": "tsx src/cli/index.ts --json",
     "bench": "node --import tsx scripts/benchmark.mjs",
+    "typecheck": "pnpm run typecheck:node && pnpm run typecheck:web",
     "typecheck:node": "tsc -p tsconfig.node.json",
     "test": "vitest run",
     "dev:web": "vite",

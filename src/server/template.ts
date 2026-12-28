@@ -10,7 +10,9 @@ export async function render(report: StrataReport) {
 }
 
 export async function saveHtml(path: string, html: string, force: boolean) {
-  const parent = await realpath(dirname(path))
+  const parent = await realpath(dirname(path)).catch(error => {
+    throw new Error(`无法访问输出目录 ${dirname(path)}（${error.code}），请检查目录是否存在及访问权限`)
+  })
   if (!/\.html$/i.test(path) || parent.split(sep).includes('.git'))
     throw new Error('请指定 Git 元数据目录之外的 .html 文件')
   const target = join(parent, basename(path))
@@ -20,6 +22,6 @@ export async function saveHtml(path: string, html: string, force: boolean) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST')
       throw new Error(`文件已存在：${path}。如需覆盖，请使用 --force 或 -f`)
-    throw error
+    throw new Error(`无法写入 ${path}（${(error as NodeJS.ErrnoException).code}），请检查输出目录写入权限和磁盘空间`)
   }
 }
