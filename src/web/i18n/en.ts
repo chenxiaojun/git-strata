@@ -9,6 +9,9 @@ export const en = {
   drill: 'Core sample', close: 'Close', hotspots: 'Rework hotspots', changes: 'Modifications',
   top: 'Top', minimum: 'Minimum', cutoff: 'Cutoff', directories: 'Directories',
   related: 'Related commits', none: 'No entries', before: 'Before', after: 'After',
+  change: 'Significant change', bulk_import: 'Bulk import', bulk_removal: 'Bulk removal',
+  days: 'Effective days', base: 'Protected base', rate30: 'Rate / 30 days', lines30: 'Lines / 30 days',
+  rate: 'Rate', velocity: 'Lines / 30 days', bulk: 'Bulk',
   delta: 'Net lines', png: 'Export PNG', html: 'Export HTML', failure: 'Export failed'
 }
 export type Labels = typeof en

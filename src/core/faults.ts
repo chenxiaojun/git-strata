@@ -1,17 +1,5 @@
-import type { Fault, Hotspot, Snapshot } from '../shared/schema.js'
-import { rank } from './aggregate.js'
+import type { Hotspot } from '../shared/schema.js'
 import type { Change } from './git/history.js'
-
-export function fault(prev: Snapshot, curr: Snapshot, changes: Map<string, number>, commits: string[]): Fault | undefined {
-  const before = prev.totalLines, after = curr.totalLines
-  const delta = after - before
-  const threshold = 0.25
-  if (!before || Math.abs(delta) <= before * threshold) return
-  return {
-    from: prev.sha, to: curr.sha, before, after, delta,
-    rate: Math.abs(delta) / before, threshold, commits, ...rank(changes)
-  }
-}
 
 export function hotspots(paths: Map<string, string[]>): Hotspot[] {
   const percentile = 0.05, minimum = 5

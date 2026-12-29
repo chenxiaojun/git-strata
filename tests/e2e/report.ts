@@ -6,7 +6,7 @@ import { withRepo, type Revision } from '../fixtures/repository.js'
 
 export const subject = '</script><script>window.injected=true</script>'
 const revisions = Array.from({ length: 7 }, (_, i) => ({
-  files: { 'lib/rock.ts': i === 0 ? 'base\n' : 'base\n' + i + '\n' },
+  files: { 'lib/rock.ts': 'base\n'.repeat(1000) + (i === 0 ? '' : (i + '\n').repeat(1000)) },
   subject: i === 1 ? subject : 'change ' + i,
   year: 2020
 }))

@@ -11,6 +11,8 @@ test('默认英文浅色，主题与语言可独立切换并恢复', async ({ of
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await page.locator('.fault').click()
   await expect(page.getByRole('dialog')).toContainText('净变动率')
+  await expect(page.getByRole('dialog')).toContainText('显著净变化')
+  await expect(page.getByRole('dialog')).toContainText('100.0%')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '切换至浅色主题' }).click()
   await expect(sheet).toHaveCSS('background-color', 'rgb(246, 243, 236)')

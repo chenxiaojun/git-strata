@@ -1,3 +1,5 @@
+import { detect, groupFaults, policy } from '../../src/shared/fault-policy'
+import { rank } from '../../src/shared/projection'
 import type { StrataReport, Snapshot, Fault } from '../../src/shared/schema'
 
 function report(year: number, months: number, totals: number[]): StrataReport {
@@ -25,18 +27,17 @@ function report(year: number, months: number, totals: number[]): StrataReport {
       years.add(current)
     }
     const sha = (0x98c2000 + i * 919).toString(16).padEnd(40, '0')
-    snapshots.push({ sha, timestamp: date.getTime() / 1000, totalLines, cohortLines,
+    snapshots.push({ sha, effectiveTime: date.getTime() / 1000, timestamp: date.getTime() / 1000, totalLines, cohortLines,
       fileCount: Math.ceil(totalLines / 97), drilldown: {} })
-    if (prev?.totalLines) {
-      const delta = totalLines - prev.totalLines
-      const rate = Math.abs(delta) / prev.totalLines
-      if (rate > 0.25) faults.push({ from: prev.sha, to: sha, before: prev.totalLines,
-        after: totalLines, delta, rate, threshold: 0.25, files: [], directories: [], commits: [sha] })
-    }
+    const fault = prev && detect(prev, snapshots[i], i-1)
+    if (fault) faults.push({ ...fault, ...rank(new Map()), commits: [sha] })
   }
   const last = snapshots.at(-1)
   return {
-    schemaVersion: 1, repository: { name: 'atlas-core', branch: 'main', headSha: last?.sha ?? null, shallow: false },
+    schemaVersion: 2,
+    analysis: { slices: 36, exclude: [], ignoreRevs: { requested: false, count: 0 }, policy },
+    paths: [], states: [], events: [], intervals: [], attribution: [], noise: [], excluded: [],
+    faultGroups: groupFaults(faults, snapshots), repository: { name: 'atlas-core', branch: 'main', headSha: last?.sha ?? null, shallow: false },
     summary: { commitCount: snapshots.length > 1 ? 1842 : snapshots.length, fileCount: last?.fileCount ?? 0,
       totalLines: last?.totalLines ?? 0, dateRange: last ? [snapshots[0].timestamp, last.timestamp] : [] },
     snapshots, faults, cohorts: [...years], commits: [], hotspots: [], warnings: []

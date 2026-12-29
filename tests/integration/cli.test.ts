@@ -2,7 +2,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { serve } from '../../src/server/index.js'
-import { cli } from '../fixtures/cli.js'
+import { project } from '../../src/shared/projection.js'
+import { pathPattern } from '../../src/shared/exclusions.js'
+import { cli, jsonReport } from '../fixtures/cli.js'
 import { withRepo } from '../fixtures/repository.js'
 
 function fails(args: string[], message: string, nodeArgs?: string[]) {
@@ -41,5 +43,41 @@ test('区分输出目录不存在和无法写入，即使测试以 root 运行',
     // Node 子进程可读且可调用 Git，但没有文件写权限。
     await fails([path, '--out', join(path, '报告.html')], '输出目录写入权限',
       ['--experimental-permission', '--allow-fs-read=*', '--allow-child-process'])
+  })
+})
+
+test('重复排除，冷/热末片和峰值统计走 stderr，JSON 无杂项',async()=>{
+  await withRepo([
+    {files:{'.helm/cache/i.yaml':'1\n2\n','generated/a':'three','ok.json':'{}','ok.yaml':'a'}},
+    {files:{'.helm/cache/i.yaml':null}}
+  ],async path=>{
+    for(let i=0;i<2;i++){
+      const {stdout,stderr}=await cli([path,'--json','--exclude','generated/**','--exclude','generated/a','--respect-ignore-revs'])
+      const report=JSON.parse(stdout)
+      expect(report.schemaVersion).toBe(2)
+      expect(report.paths).toEqual(['ok.json','ok.yaml'])
+      expect(report.summary.totalLines).toBe(2)
+      expect(stderr).toContain('自定义 1 个文件，1 行')
+      expect(stderr).toContain('采样峰值：3 行，切片 1')
+      expect(stderr).toContain('已请求，未应用')
+    }
+    await fails([path,'--exclude','../bad'],'--exclude')
+  })
+})
+
+test('打包 CLI 重复排除与离线报告投影逐片同值，目录和字面特殊文件不多扣',async()=>{
+  const name = "lib/[*]? 'a\n.ts"
+  await withRepo([
+    {year:2018,files:{[name]:'old','lib/keep':'a','gen/data':'1'}},
+    {year:2020,files:{'lib/keep':'a\n'+'b\n'.repeat(3000),'gen/data':'2'}}
+  ],async path=>{
+    const rules = [pathPattern(name),pathPattern('gen',true),'gen/data']
+    const report = await jsonReport(path)
+    const projected = project(report,rules)
+    const rerun = await jsonReport(path,...rules.map(value=>'--exclude='+value))
+    expect(rerun.paths).toEqual(['lib/keep'])
+    expect(projected.snapshots).toEqual(rerun.snapshots)
+    expect(projected.faults).toEqual(rerun.faults)
+    expect(projected.summary).toEqual(rerun.summary)
   })
 })

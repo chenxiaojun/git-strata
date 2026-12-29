@@ -7,20 +7,22 @@ export const diffFlags = ['--no-ext-diff', '--no-textconv']
 export async function history(git: Git, sha: string) {
   const commits: Commit[] = []
   const main: Commit[] = []
+  const parents = new Map<string, string[]>()
   let next = sha
   // 拓扑逆序保证子节点先于父节点读入，保留旁支元数据供钻探。
   for await (const line of git.records(['log', '--encoding=UTF-8', '--topo-order', '--no-notes',
     '--format=%H %P%x09%at%x09%ct%x09%s', sha, '--'], '\n')) {
     const [refs, author, time, ...title] = line.split('\t')
-    const [id, first] = refs.split(' ')
-    const commit = { sha: id, authorYear: year(+author), committedAt: +time, subject: title.join('\t') }
+    const [id, ...ancestors] = refs.trim().split(' ')
+    if (ancestors.length > 1) parents.set(id, ancestors)
+    const commit = { sha: id, merge: ancestors.length > 1, authorYear: year(+author), committedAt: +time, subject: title.join('\t') }
     commits.push(commit)
     if (id === next) {
       main.push(commit)
-      next = first
+      next = ancestors[0]
     }
   }
-  return { commits: commits.reverse(), main: main.reverse() }
+  return { parents, commits: commits.reverse(), main: main.reverse() }
 }
 
 export interface Change {

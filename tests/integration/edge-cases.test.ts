@@ -56,3 +56,19 @@ test('浅历史仍能生成报告，并在终端给出提示', async () => {
     expect(JSON.parse(stdout)).toMatchObject({ repository: { shallow: true }, summary: { commitCount: 1 } })
   })
 })
+
+test('浅边界之后的大规模移除保留差异，不能将边界当作完整根历史', async () => {
+  await withRepo([
+    { files:{file:'first'} },
+    { files:{file:'x\n'.repeat(40000)} },
+    { files:{file:'x\n'.repeat(20000)} }
+  ],async path=>{
+    const full = await jsonReport(path)
+    await writeFile(join(path,'.git','shallow'),full.snapshots[1].sha+'\n')
+    const shallow = await jsonReport(path)
+    expect(shallow.snapshots.map(s=>s.totalLines)).toEqual([40000,20000])
+    expect(shallow.faults[0].kind).toBe('bulk_removal')
+    expect(shallow.attribution[0]).toMatchObject({status:'partial', limits:['shallow'],
+      trigger:{net:-20000}, top:[{net:-20000}]})
+  })
+})

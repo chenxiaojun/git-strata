@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
+import { project } from '../../src/shared/projection.js'
 import { analyze } from '../../src/core/analyzer.js'
 import { Git } from '../../src/core/git/runner.js'
-import { classify, tree } from '../../src/core/git/tree.js'
+import { classify, tree, type BlobInfo } from '../../src/core/git/tree.js'
 import { options, withRepo, type Revision } from '../fixtures/repository.js'
 import type { Counts } from '../../src/shared/schema.js'
 
@@ -11,11 +12,11 @@ async function compare(path: string, slices: number) {
   const result = await analyze(options(path, slices))
   for (const snapshot of result.report.snapshots) {
     const files = await tree(git, snapshot.sha)
-    const binary = new Map<string, boolean>()
+    const binary = new Map<string, BlobInfo>()
     await classify(git, files.values(), binary)
     const expected: Counts = {}
     for (const [name, blob] of files) {
-      if (binary.get(blob)) continue
+      if (binary.get(blob)?.binary) continue
       // 独立按行统计，避免与生产行块解析器共享归属或计数错误。
       const args = ['blame', '--no-ext-diff', '--no-textconv', '--line-porcelain', snapshot.sha, '--', name]
       for await (const line of git.records(args, '\n')) {
@@ -89,3 +90,51 @@ test('36 个切片逐年对照独立逐行基准，覆盖跨年修改与不连�
     expect(metrics.reusedFiles).toBeGreaterThanOrEqual(35)
   })
 })
+
+test('手工枚举路径独立逐行核实，重叠排除与 CLI 分析逐片逐年等价', async () => {
+  const exclude = ['omit/**', 'omit/b', 'skip']
+  await withRepo([
+    { year: 2017, files: { 'src/a':'old\n', 'omit/b':'b', '.cache/x':'noise', empty:'', skip:'data' } },
+    { year: 2018, files: { 'src/a':null, 'omit/a':'old\n', 'omit/b':null, 'src/b':'b' } },
+    { year: 2019, files: { 'src/a':'new\n'.repeat(700), 'src/b':null, 'omit/a':null, 'keep.json':'{}' } }
+  ], async path => {
+    const params = options(path)
+    const git = new Git(path)
+    const { report:original } = await analyze(params)
+    const { report:rerun } = await analyze({ ...params, exclude })
+    const projected = project(original, exclude)
+    expect(projected.snapshots).toEqual(rerun.snapshots)
+    expect(projected.summary).toEqual(rerun.summary)
+    expect(projected.faults).toEqual(rerun.faults)
+    expect(projected.faultGroups).toEqual(rerun.faultGroups)
+    expect(projected.faults).toHaveLength(1)
+    const names = [['src/a','empty'], ['src/b','empty'], ['src/a','empty','keep.json']]
+    for (const [i,snap] of projected.snapshots.entries()) {
+      const counts: Counts = {}
+      for (const name of names[i]) {
+        for await (const line of git.records(['blame','--no-ext-diff','--no-textconv',
+          '--line-porcelain',snap.sha,'--',name], '\n')) {
+          if (!line.startsWith('author-time ')) continue
+          const y = new Date(+line.slice(12) * 1000).getUTCFullYear()
+          counts[y] = (counts[y] ?? 0) + 1
+        }
+      }
+      expect(snap.fileCount).toBe(names[i].length)
+      expect(snap.cohortLines).toEqual(counts)
+    }
+  })
+})
+
+test.each([[2000,600],[3000,843],[5000,1218],[9999,1500],[10000,1500]])(
+  '小仓基数 %i 的 30 天合成边界 %i 行', async (base, delta) => {
+    for (const change of [delta, delta + 1]) {
+      await withRepo([
+        { time:1609459200, files:{ file:'base\n'.repeat(base) } },
+        { time:1609459200 + 30 * 86400, files:{ file:'base\n'.repeat(base) + 'new\n'.repeat(change) } }
+      ], async path => {
+        const {report} = await analyze(options(path))
+        expect(report.snapshots.map(s => s.totalLines)).toEqual([base,base+change])
+        expect(report.faults).toHaveLength(change === delta ? 0 : 1)
+      })
+    }
+  })

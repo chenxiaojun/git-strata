@@ -4,19 +4,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { StrataReport } from '../shared/schema.js'
 
-export const schemaVersion = 1
+export const schemaVersion = 2
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 
 export function cacheDirectory(root: string) {
   return join(tmpdir(), 'git-strata-cache', digest(root))
 }
 
-export function cache(root: string, sha: string, slices: number, boundary: string) {
+export function cache(root: string, sha: string, slices: number, boundary: string, exclude: string[] = [], ignore: string[] | null = null) {
   const repoHash = digest(root)
   const dir = join(cacheDirectory(root), sha, String(slices))
-  const file = join(dir, 'report-v1.json')
+  const optionsDigest = digest(JSON.stringify([exclude, ignore]))
+  const file = join(dir, 'report-v2-' + optionsDigest + '.json')
   const metadata = {
-    schemaVersion, algorithmVersion: 1, filterVersion: 1, shallowBoundary: digest(boundary),
+    schemaVersion, optionsDigest, algorithmVersion: 2, filterVersion: 2, shallowBoundary: digest(boundary),
     repoHash, resolvedSha: sha, requestedSlices: slices
   }
   return {

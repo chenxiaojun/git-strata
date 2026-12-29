@@ -16,7 +16,10 @@ test('分析另一分支并命中缓存后，HEAD、暂存区、未暂存和未�
       git.text('status', '--porcelain=v1', '-b'), git.text('show-ref', '--head'),
       ...['.git/index', 'a', '草稿'].map(file => readFile(join(path, file)))
     ])
+    await fixtureGit(path, ['config','--local','blame.ignoreRevsFile','missing'])
     const before = await snapshot()
+    await expect(jsonReport(path, '--respect-ignore-revs')).rejects.toMatchObject({code:1})
+    expect(await snapshot()).toEqual(before)
     for (let i = 0; i < 2; i++) {
       const report = await jsonReport(path, '--branch', 'other')
       expect(report.summary.totalLines).toBe(2)

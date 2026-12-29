@@ -15,7 +15,7 @@ test('空仓库、单提交与零有效行', async () => {
   })
 })
 
-test('首次创建不计，纯重命名继承历史，钻探数据与断层包含对应提交', async () => {
+test('首次创建不计，纯重命名继承历史，小改动保留原始区间且不误报断层', async () => {
   await withRepo([
     ...Array.from({ length: 5 }, (_, i) => ({ files: { a: String(i) } })),
     { files: { a: null, b: '4' } },
@@ -24,7 +24,9 @@ test('首次创建不计，纯重命名继承历史，钻探数据与断层包�
     const { report } = await analyze(options(path))
     expect(report.hotspots).toHaveLength(1)
     expect(report.hotspots[0]).toMatchObject({ path: 'b', count: 5, minimum: 5, cutoff: 5 })
-    expect(report.faults[0]).toMatchObject({ before: 1, after: 2, commits: [report.repository.headSha] })
+    expect(report.faults).toEqual([])
+    expect(report.intervals.at(-1)!.map(id => report.commits[id].sha)).toEqual([report.repository.headSha])
+    expect(report.snapshots.slice(-2).map(s => s.totalLines)).toEqual([1,2])
     expect(report.snapshots.at(-1)!.drilldown[2021].files).toEqual([{ path: 'b', lines: 2 }])
   })
 })

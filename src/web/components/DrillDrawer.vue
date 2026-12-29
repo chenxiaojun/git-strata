@@ -24,12 +24,20 @@ const detail = computed(() => {
   }
   if (s.kind === 'fault') {
     const item = report.faults.find(f => f.from === s.from && f.to === s.to)!
+    const p = report.analysis.policy
+    const percent = (value: number) => value.toLocaleString(t.locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
     const range = [s.from, s.to].map(id => date(report.snapshots.find(v => v.sha === id)!.timestamp))
     return {
       title: range.join(' → '), commits: item.commits, ranking: item,
       rows: [[t.before, number(item.before)], [t.after, number(item.after)],
-        [t.delta, number(item.delta)], [t.fault, item.rate.toLocaleString(t.locale, { style: 'percent', maximumFractionDigits: 4 })],
-        [t.threshold, '> ' + item.threshold * 100 + '%']]
+        [t.delta, number(item.delta)], [t.fault, item.rate === null ? '—' : percent(item.rate)],
+        [t.faults, t[item.kind]], [t.days, number(item.days)], [t.base, number(item.base)],
+        ...(item.kind === 'change' ? [
+          [t.minimum, '≥ ' + number(item.floor)],
+          [t.rate30, percent(item.rate30) + ' / > ' + percent(item.threshold)],
+          [t.lines30, number(item.lines30) + ' / ≥ ' + number(p.velocity)],
+          [t.threshold, item.reasons.map(reason => t[reason]).join(' + ')]
+        ] : [[t.threshold, '≥ ' + number(p.bulkLines) + ' · ≥ ' + percent(p.bulkRate)]])]
     }
   }
   const snap = report.snapshots.find(v => v.sha === s.sha)!

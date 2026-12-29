@@ -1,21 +1,29 @@
 import { availableParallelism } from 'node:os'
 import type { StrataReport } from '../shared/schema.js'
-import { Aggregate } from './aggregate.js'
+import { exclusions } from '../shared/exclusions.js'
+import { policy } from '../shared/fault-policy.js'
+import { project } from '../shared/projection.js'
+import { Excluded, type Target } from './aggregate.js'
 import { cache, schemaVersion } from './cache.js'
-import { fault, hotspots, track } from './faults.js'
-import { blame } from './git/blame.js'
-import { included } from './git/filters.js'
+import { hotspots, track } from './faults.js'
+import { PathRecorder } from './path-history.js'
+import { attribute, limits } from './git/attribution.js'
+import { blame, type FileState } from './git/blame.js'
+import { category } from './git/filters.js'
 import { changes, history, type Change } from './git/history.js'
+import { ignoreRevs, withIgnoreArgs } from './git/ignore-revs.js'
 import { repository } from './git/repository.js'
 import { Git } from './git/runner.js'
-import { classify, tree } from './git/tree.js'
-import { sample } from './sampling.js'
+import { classify, type BlobInfo } from './git/tree.js'
+import { sample, timeline } from './sampling.js'
 
 export interface Options {
   path: string
   slices: number
   branch: string
   cache: boolean
+  exclude?: string[]
+  respectIgnoreRevs?: boolean
   signal?: AbortSignal
   progress?: (slice: number, slices: number, done: number, files: number) => void
 }
@@ -26,12 +34,14 @@ export async function analyze(options: Options) {
   const start = performance.now()
   const cancel = new AbortController()
   const signal = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal
+  const patterns = [...new Set(options.exclude)].sort()
+  const exclude = exclusions(patterns)
   const git = new Git(options.path, signal)
   const { info, boundary } = await repository(git, options.branch)
   const { headSha } = info
   const metrics = {
     cacheHit: false, blameCalls: 0, reusedFiles: 0, gitCalls: 0, peakGit: 0,
-    historyMs: 0, analysisMs: 0, elapsedMs: 0
+    historyMs: 0, analysisMs: 0, excludedMs: 0, attributionMs: 0, elapsedMs: 0
   }
   function finish(report: StrataReport) {
     metrics.gitCalls = git.calls
@@ -39,7 +49,10 @@ export async function analyze(options: Options) {
     metrics.elapsedMs = Math.round(performance.now() - start)
     return { report, metrics }
   }
-  const store = options.cache && headSha ? cache(git.cwd, headSha, options.slices, boundary) : undefined
+  const requested = !!options.respectIgnoreRevs
+  const ignore = requested && headSha ? await ignoreRevs(git, headSha) : []
+  const store = options.cache && headSha
+    ? cache(git.cwd, headSha, options.slices, boundary, patterns, requested ? ignore : null) : undefined
   const cached = await store?.read()
   signal.throwIfAborted()
   if (cached) {
@@ -47,97 +60,156 @@ export async function analyze(options: Options) {
     cached.repository = info
     return finish(cached)
   }
-  const report: StrataReport = {
+  const base: StrataReport = {
     schemaVersion, repository: info,
+    analysis: { slices: options.slices, exclude: patterns, ignoreRevs: { requested, count: ignore.length }, policy },
     summary: { commitCount: 0, fileCount: 0, totalLines: 0, dateRange: [] },
-    snapshots: [], commits: [], faults: [], hotspots: [], cohorts: [],
+    snapshots: [], commits: [], faults: [], hotspots: [], cohorts: [], faultGroups: [],
+    paths: [], states: [], events: [], intervals: [], excluded: [], noise: [], attribution: [],
     warnings: info.shallow ? ['浅克隆，历史可能不完整'] : []
   }
-  if (!headSha) return finish(report)
+  if (requested && !ignore.length) base.warnings.push('忽略修订已请求，未应用（未配置或列表为空）')
+  if (!headSha) return finish(base)
 
-  const { main, commits } = await history(git, headSha)
-  const samples = new Set(sample(main, options.slices))
+  const { main, commits, parents } = await history(git, headSha)
+  const times = timeline(main)
+  const samples = new Set(sample(main, options.slices, times))
   metrics.historyMs = Math.round(performance.now() - start)
   const analysisStart = performance.now()
-  report.commits = commits
-  const binary = new Map<string, boolean>()
+  base.commits = commits
+  base.summary.commitCount = main.length
+  base.summary.dateRange = [main[0].committedAt, main.at(-1)!.committedAt]
+  const refs = new Map(commits.map((c,i) => [c.sha, i]))
+  const known = new Map<string, BlobInfo>()
   const edits = new Map<string, string[]>()
-  const aggregate = new Aggregate()
-  let index = 0
-  const interval: string[] = []
+  const recorder = new PathRecorder(base, commits)
+  const excluded = new Excluded()
+  const targets: Target[] = []
+  const active = new Map<string, number>()
   const touched = new Map<string, string>()
   const pending: { id: string; change: Change }[] = []
+  const renames = new Map<string, string>()
+  let index = 0, interval: number[] = []
 
-  // 按批判断历史对象类型，只保留区间中每条路径的最终状态。
   async function flushEdits() {
-    await classify(git, pending.map(({ change }) => change.blob), binary)
+    await classify(git, pending.map(({ change }) => change.blob), known)
     for (const { change, id } of pending)
-      if (!binary.get(change.blob)) track(edits, change, id)
+      if (!known.get(change.blob)!.binary) track(edits, change, id)
     pending.length = 0
   }
 
-  for await (const { id, files } of changes(git, headSha)) {
-    const commit = main[index]
-    if (id !== commit?.sha) throw new Error('主线历史与变更记录不一致')
-    interval.push(id)
-    for (const change of files) {
-      const { path, oldPath, mode, blob } = change
-      if (oldPath) touched.set(oldPath, '')
-      const valid = included(path, mode)
-      if (valid) pending.push({ id, change })
-      touched.set(path, valid ? blob : '')
-      if (pending.length >= 1024) await flushEdits()
-    }
-    if (!samples.has(index++)) continue
+  async function snapshot(ignoreArgs: string[]) {
     await flushEdits()
-    const previous = report.snapshots.at(-1)
-
-    // 即使最终 blob 未变，也重算区间内所有触及过的文件。
-    const candidates = previous ? touched : await tree(git, commit.sha)
-    const jobs = [...candidates].filter(([, blob]) => blob && !binary.get(blob))
-    const deltas = new Map<string, number>()
-    metrics.reusedFiles += aggregate.files.size
-    for (const [path, blob] of candidates) {
-      if (aggregate.files.has(path)) metrics.reusedFiles--
-      if (!blob || binary.get(blob)) deltas.set(path, aggregate.replace(path))
-    }
-
+    const commit = main[index]
+    const slice = base.snapshots.length
+    const jobs = [...touched].filter(([, blob]) => blob && !known.get(blob)!.binary)
+    metrics.reusedFiles += active.size
+    const results = new Map<string, FileState>()
     let done = 0
-    const progress = () => options.progress?.(report.snapshots.length + 1, samples.size, done, jobs.length)
+    const progress = () => options.progress?.(slice + 1, samples.size, done, jobs.length)
     progress()
     const tasks = jobs.values()
     async function worker() {
-      for (const [path] of tasks) {
+      for (const [path, blob] of tasks) {
         signal.throwIfAborted()
         metrics.blameCalls++
-        const state = await blame(git, commit.sha, path)
-        deltas.set(path, aggregate.replace(path, state))
+        const file = await blame(git, commit.sha, path, ignoreArgs)
+        results.set(path, file)
+        known.get(blob)!.lines = file.total
         done++
         progress()
       }
     }
-    try { await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker)) }
-    catch (error) { cancel.abort(); throw error }
-
-    const current = aggregate.snapshot(commit)
-    report.snapshots.push(current)
-    if (previous) {
-      const line = fault(previous, current, deltas, interval.slice())
-      if (line) report.faults.push(line)
+    const workers = Array.from({ length: Math.min(concurrency, jobs.length) }, worker)
+    try { await Promise.all(workers) }
+    catch (error) {
+      cancel.abort()
+      await Promise.allSettled(workers)
+      throw error
     }
-    interval.length = 0
+
+    // 按主线变更顺序编号，避免异步 blame 完成顺序影响报告。
+    const candidates: { path: string; delta: number }[] = []
+    for (const [path, blob] of touched) {
+      const file = results.get(path)
+      const old = active.get(path)
+      if (old !== undefined) metrics.reusedFiles--
+      recorder.record(slice, path, file, blob, known.get(blob)?.bytes)
+      if (file) active.set(path, file.total)
+      else active.delete(path)
+      const delta = (file?.total ?? 0) - (old ?? 0)
+      if (delta || (file && file.total >= policy.bulkLines)) candidates.push({ path, delta })
+    }
+    if (slice) {
+      base.intervals.push(interval)
+      candidates.sort((a,b) => Math.abs(b.delta) - Math.abs(a.delta))
+      const paths = new Set<string>()
+      for (const { path } of candidates) {
+        paths.add(path)
+        const old = renames.get(path)
+        if (old) paths.add(old)
+        if (paths.size > limits.paths) break
+      }
+      if (paths.size) targets.push({ interval: slice-1, paths: [...paths], delta: candidates[0].delta, cache: false })
+    }
+    base.snapshots.push({ sha: commit.sha, timestamp: commit.committedAt, effectiveTime: times[index],
+      fileCount: 0, totalLines: 0, cohortLines: {}, drilldown: {} })
+    excluded.sample(base)
+    interval = []
     touched.clear()
+    renames.clear()
   }
+
+  await withIgnoreArgs(ignore, async ignoreArgs => {
+    // --root 的首条 raw diff 从空树开始，--slices 1 也完整累积到末片。
+    for await (const { id, files } of changes(git, headSha)) {
+      if (id !== main[index]?.sha) throw new Error('主线历史与变更记录不一致')
+      interval.push(refs.get(id)!)
+      for (const change of files) {
+        const { path, oldPath, mode, blob } = change
+        if (oldPath) {
+          touched.set(oldPath, '')
+          excluded.set(oldPath, 'other')
+          renames.set(path, oldPath)
+        }
+        const kind = category(path, mode, exclude)
+        excluded.set(path, kind, blob)
+        if (kind === 'included') pending.push({ id, change })
+        // 删除、改名及改回原内容均保留触及标记。
+        touched.set(path, kind === 'included' ? blob : '')
+        if (pending.length >= 1024) await flushEdits()
+      }
+      if (samples.has(index)) await snapshot(ignoreArgs)
+      index++
+    }
+  })
   if (index !== main.length) throw new Error('主线历史未完整解析')
-  const last = report.snapshots.at(-1)!
-  report.summary = {
-    commitCount: main.length, fileCount: last.fileCount, totalLines: last.totalLines,
-    dateRange: [main[0].committedAt, last.timestamp]
+  base.hotspots = hotspots(edits)
+  const report = project(base)
+  const faults = new Set(report.faults.map(f => f.interval))
+  // 常驻的大文件不能让后续每个无关窗口都触发归因。
+  const noisy = new Set<number>()
+  const seen = new Map<string, number>()
+  for (const evidence of report.noise) {
+    const key = [evidence.reason, evidence.lines, evidence.bytes, ...evidence.paths].join(':')
+    if (seen.get(key) !== evidence.slice - 1) noisy.add(evidence.slice - 1)
+    seen.set(key, evidence.slice)
   }
-  report.cohorts = [...new Set(report.snapshots.flatMap(s => Object.keys(s.cohortLines).map(Number)))].sort((a,b) => a-b)
-  report.hotspots = hotspots(edits)
+  const windows = targets.filter(({ interval: i, delta }) => {
+    const ids = report.intervals[i]
+    const gain = report.snapshots[i+1].totalLines - report.snapshots[i].totalLines
+    return Math.abs(delta) >= policy.bulkLines || Math.abs(gain) >= policy.bulkLines || noisy.has(i) ||
+      (faults.has(i) && ids.filter(id => commits[id].merge).length * 2 >= ids.length)
+  })
+  const statsStart = performance.now()
+  const incomplete = await excluded.finish(git, known, report, windows)
+  const attributionStart = performance.now()
+  metrics.excludedMs = Math.round(attributionStart - statsStart)
+  const timeout = await attribute(git, report, parents, windows)
+  metrics.attributionMs = Math.round(performance.now() - attributionStart)
   metrics.analysisMs = Math.round(performance.now() - analysisStart)
   signal.throwIfAborted()
-  await store?.write(report, signal)
+  if (incomplete || timeout) report.warnings.push('附加分析超时，本次结果不写缓存')
+  else await store?.write(report, signal)
   return finish(report)
 }

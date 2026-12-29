@@ -1,5 +1,5 @@
 import { access, readFile, readdir, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { analyze } from '../../src/core/analyzer.js'
 import { cache } from '../../src/core/cache.js'
@@ -24,13 +24,13 @@ test('冷启动、命中、禁用、脱敏与损坏后重算', async () => {
       expect(raw).not.toContain(value)
     expect(await cache(path, sha, 36, 'new boundary').read()).toBeUndefined()
     expect(await cache(path, sha, 1, '').read()).toBeUndefined()
-    for (const key of ['algorithmVersion', 'schemaVersion', 'filterVersion', 'checksum']) {
+    for (const key of ['algorithmVersion', 'schemaVersion', 'filterVersion', 'optionsDigest', 'checksum']) {
       await writeFile(store.file, JSON.stringify({ ...JSON.parse(raw), [key]: -1 }))
       expect(await store.read()).toBeUndefined()
     }
     await writeFile(store.file, '{')
     expect((await analyze(params)).report).toEqual(cold.report)
-    expect(await readdir(dirname(store.file))).toEqual(['report-v1.json'])
+    expect(await readdir(dirname(store.file))).toEqual([basename(store.file)])
   })
 })
 
@@ -43,5 +43,21 @@ test('中途取消停止分析，不产生有效缓存', async () => {
       progress: () => signal.abort()
     })).rejects.toMatchObject({ name: 'AbortError' })
     await expect(access(cache(path, sha, 36, '').file)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+})
+
+test('v2 文件名及指纹隔离，排除顺序与重复项不影响命中，旧缓存原样保留', async () => {
+  await withRepo([{files:{a:'a',b:'b',c:'c'}}],async path=>{
+    const params = {...options(path),cache:true}
+    const cold = await analyze({...params,exclude:['a','b']})
+    const store = cache(path,cold.report.repository.headSha!,36,'',['a','b'])
+    expect(basename(store.file)).toMatch(/^report-v2-[0-9a-f]{64}\.json$/)
+    const old = join(dirname(store.file),'report-v1.json')
+    await writeFile(old,'legacy')
+    expect((await analyze({...params,exclude:['b','a','a']})).metrics.cacheHit).toBe(true)
+    const different = await analyze({...params,exclude:['a']})
+    expect(different.metrics.cacheHit).toBe(false)
+    expect(different.report.paths).toEqual(['b','c'])
+    expect(await readFile(old,'utf8')).toBe('legacy')
   })
 })

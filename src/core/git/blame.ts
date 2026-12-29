@@ -8,11 +8,11 @@ export interface FileState {
   origins: Map<string, number>
 }
 
-export async function blame(git: Git, sha: string, path: string): Promise<FileState> {
+export async function blame(git: Git, sha: string, path: string, ignore: string[] = []): Promise<FileState> {
   const lines: Counts = {}
   const origins = new Map<string, number>()
   let total = 0, id = '', length = 0
-  for await (const line of git.records(['blame', ...diffFlags, '--incremental', sha, '--', path], '\n')) {
+  for await (const line of git.records(['blame', ...ignore, ...diffFlags, '--incremental', sha, '--', path], '\n')) {
     if (!id) {
       const fields = line.split(' ')
       id = fields[0]

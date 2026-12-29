@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { dirname, basename } from 'node:path'
 
@@ -22,21 +21,32 @@ async function* execute(cwd: string, args: string[], input: string, signal?: Abo
     '-c', 'color.ui=false', '-c', 'maintenance.auto=false', '-c', 'log.showSignature=false',
     '-c', 'blame.ignoreRevsFile=', ...args],
     { cwd, env: environment, signal })
-  const exit = once(proc, 'close').catch(error => [error])
+  let failure: Error | undefined
+  proc.on('error', error => { failure = error })
+  const exit = new Promise<number | null>(resolve => proc.once('close', resolve))
   let error = ''
   proc.stderr.on('data', data => { if (error.length < 4096) error += data })
   proc.stdin.on('error', (err: NodeJS.ErrnoException) => { if (err.code !== 'EPIPE') proc.kill() })
   proc.stdin.end(input)
   try {
     for await (const chunk of proc.stdout) yield chunk as Buffer
-    const [code] = await exit
+    const code = await exit
     signal?.throwIfAborted()
-    if (code instanceof Error) throw code
+    if (failure) throw failure
+    if (code !== 0 && args[0] === 'blame' && (args.includes('--ignore-rev') || args.includes('--ignore-revs-file')))
+      throw new GitError(code, '应用忽略修订时 blame 失败')
     if (code !== 0) throw new GitError(code, error.trim() || `git ${args[0]} 失败`)
   } finally {
     if (proc.exitCode === null && !proc.killed) proc.kill()
     await exit
   }
+}
+
+export class OutputLimit extends Error {}
+
+export interface Budget {
+  signal: AbortSignal
+  bytes: number
 }
 
 export class Git {
@@ -45,10 +55,16 @@ export class Git {
   peak = 0
   constructor(public cwd: string, public signal?: AbortSignal) {}
 
-  async *stream(args: string[], input = '') {
+  async *stream(args: string[], input = '', budget?: Budget) {
     this.calls++
     this.peak = Math.max(this.peak, ++this.active)
-    try { yield* execute(this.cwd, args, input, this.signal) }
+    const signal = budget && this.signal ? AbortSignal.any([this.signal, budget.signal]) : budget?.signal ?? this.signal
+    try {
+      for await (const chunk of execute(this.cwd, args, input, signal)) {
+        if (budget && (budget.bytes -= chunk.length) < 0) throw new OutputLimit()
+        yield chunk
+      }
+    }
     finally { this.active-- }
   }
 
@@ -58,9 +74,9 @@ export class Git {
     return Buffer.concat(chunks).toString().replace(/\n$/, '')
   }
 
-  async *records(args: string[], separator = '\0') {
+  async *records(args: string[], separator = '\0', input = '', budget?: Budget) {
     let tail = Buffer.alloc(0)
-    for await (const chunk of this.stream(args)) {
+    for await (const chunk of this.stream(args, input, budget)) {
       const data = Buffer.concat([tail, chunk])
       let start = 0
       for (let end; (end = data.indexOf(separator, start)) >= 0; start = end + 1)

@@ -10,6 +10,20 @@ export async function run(argv: string[], bench = false) {
   try {
     const result = await analyze({ ...options, signal: controller.signal, progress: bench ? undefined : progress })
     if (!bench && process.stderr.isTTY) process.stderr.write('\n')
+    const { excluded, analysis } = result.report
+    if (!bench && excluded.length) {
+      const last = excluded.at(-1)!
+      const lines = (s: typeof last) => s.cache.lines + s.custom.lines
+      const peak = excluded.reduce((best, s, i) => lines(s) > lines(excluded[best]) ? i : best, 0)
+      const unknown = excluded.some(s => s.cache.unknown || s.custom.unknown)
+      const describe = (c: typeof last.cache) => c.files + ' 个文件，' +
+        (c.unknown ? '至少 ' : '') + c.lines + ' 行（其中二进制 ' + c.binary + '，未统计 ' + c.unknown + '）'
+      console.error('末片排除：原规则 ' + last.baseline + ' 个文件（行数未统计），新增缓存 ' +
+        describe(last.cache) + '，自定义 ' + describe(last.custom))
+      if (excluded.length > 1) console.error('新增规则排除行数' + (unknown ? '已观测下界' : '采样峰值') +
+        '：' + lines(excluded[peak]) + ' 行，切片 ' + (peak+1))
+      if (analysis.ignoreRevs.count) console.error('已应用忽略修订：' + analysis.ignoreRevs.count + ' 条')
+    }
     for (const warning of result.report.warnings) console.error(warning)
     return { ...result, options }
   } finally { process.off('SIGINT', stop) }
