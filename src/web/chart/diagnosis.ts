@@ -27,7 +27,7 @@ export function excludedGroups(report: import('../../shared/schema').StrataRepor
     if (!group) { group = { reason: noise.reason, paths, peak: 0, slices: [], intervals: [] }; groups.set(key, group) }
     group.peak = Math.max(group.peak, noise.lines)
     if (!group.slices.includes(noise.slice)) group.slices.push(noise.slice)
-    if (noise.slice > 0 && report.attribution.some(a => a.scope === 'cache' && a.interval === noise.slice - 1) && !group.intervals.includes(noise.slice-1)) group.intervals.push(noise.slice-1)
+    if (noise.slice > 0 && !group.intervals.includes(noise.slice-1)) group.intervals.push(noise.slice-1)
   }
   return [...groups.values()].map(g => ({ ...g, slices: g.slices.sort((a,b) => a-b) }))
 }

@@ -46,3 +46,49 @@ test('目录提示仅随目录列表显示，中文表头与提交控件顺序�
     } finally { app.unmount() }
   }
 })
+
+// 覆盖两种语言、全部状态、空候选及已保留候选。
+test('归因覆盖状态矩阵 EN/ZH、限制、进度及候选保留', async () => {
+  const { createApp } = await import('vue')
+  const { en } = await import('../../src/web/i18n/en')
+  const { zh } = await import('../../src/web/i18n/zh')
+  const { default: Component } = await import('../../src/web/components/DrillDrawer.vue')
+  const states = ['complete', 'partial', 'timeout', 'skipped', undefined, 'invalidated'] as const
+  for (const t of [en, zh]) for (const status of states) for (const candidates of [false, true]) {
+    const fault = normal.faults[0]
+    const candidate = { sha: 'abcdef1234567890', added: 4, deleted: 1, net: 3 }
+    const a = status ? { interval: fault.interval, scope: 'window' as const, status, limits: ['total_time', 'trigger_paths', 'rename_boundary', 'window_candidates', 'candidates', 'shallow', 'time', 'output', 'total_output', 'triggers'], enumerated: 17, processed: 9, eligible: 1, pathIds: [], top: candidates ? [candidate] : [], ...(candidates ? { trigger: candidate } : {}) } : undefined
+    const report = { ...normal, attribution: a ? [a] : [], noise: [{ slice: fault.interval+1, reason: 'large_cache' as const, lines: 73000, paths: [], excluded: true }] }
+    const root = document.createElement('div')
+    const app = createApp(Component, { report, fullReport: report, selection: { kind: 'fault', from: fault.from, to: fault.to }, t })
+    app.mount(root)
+    try {
+      const text = root.textContent!
+      const labels = { complete: t.attributionComplete, partial: t.attributionPartial, timeout: t.attributionTimeout, skipped: t.attributionSkipped, invalidated: t.attributionInvalidated }
+      expect(text).toContain(status ? labels[status] : t.attributionMissing)
+      if (status && ['partial','timeout','skipped'].includes(status)) {
+        expect(text).toContain(t.attributionProgress + ': 17 / 9')
+        for (const key of ['limitTotalTime','limitPaths','limitRename','limitWindowCandidates','limitCandidates','limitShallow','limitTime','limitOutput','limitTotalOutput','limitTriggers'] as const) expect(text).toContain(t[key])
+      }
+      expect(text).not.toMatch(/total_time|trigger_paths|rename_boundary|window_candidates|total_output/)
+      if (status === 'complete' && !candidates) expect(text).toContain(t.attributionEmpty)
+      if (status && status !== 'invalidated' && candidates) expect(text).toContain('abcdef12')
+      if (!status || status === 'invalidated') expect(text).not.toContain('abcdef12')
+    } finally { app.unmount() }
+  }
+})
+
+test('归因缺失进度字段以破折号降级', async () => {
+  const { default: AttributionStatus } = await import('../../src/web/components/AttributionStatus.vue')
+  const { zh } = await import('../../src/web/i18n/zh')
+  for (const t of [en,zh]) {
+    const root = document.createElement('div')
+    const attribution = JSON.parse('{"status":"partial","limits":["total_time"],"top":[]}')
+    const app = createApp(AttributionStatus, { attribution, t })
+    app.mount(root)
+    try {
+      expect(root.textContent).toContain(t.attributionProgress+': — / —')
+      expect(root.textContent).not.toMatch(/undefined|NaN|total_time/)
+    } finally { app.unmount() }
+  }
+})

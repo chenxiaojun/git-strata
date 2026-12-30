@@ -4,6 +4,7 @@ import type { StrataReport } from '../../shared/schema'
 import type { Selection } from '../chart/geometry'
 import { exclusions } from '../../shared/exclusions'
 import { rank } from '../../shared/projection'
+import AttributionStatus from './AttributionStatus.vue'
 import PathLabel from './PathLabel.vue'
 import type { Labels } from '../i18n/en'
 
@@ -135,9 +136,8 @@ const rankings = computed(() => {
         </div>
         <p v-if="group.label === t.directories" class="nested-hint">{{ t.nestedHint }}</p>
       </section>
-      <p v-if="selection.kind === 'fault' && !attribution">{{ t.locale === 'zh-CN' ? '未分析此区间' : 'This interval has not been analyzed' }}</p>
-      <p v-if="attribution?.status === 'invalidated'">{{ t.locale === 'zh-CN' ? '路径范围已变，重跑可更新来源' : 'Path scope changed; rerun to update sources' }}</p>
-      <template v-else-if="attribution">
+      <AttributionStatus v-if="selection.kind === 'fault'" :attribution="attribution" :t="t"/>
+      <template v-if="attribution && attribution.status !== 'invalidated'">
         <h3>{{ t.locale === 'zh-CN' ? '主线触发点' : 'Mainline trigger' }}</h3><p>{{ attribution.trigger?.sha.slice(0,8) ?? '—' }}</p>
         <h3>{{ t.locale === 'zh-CN' ? '非 Merge 候选 Top 5' : 'Non-merge candidates Top 5' }}</h3><p v-for="c in attribution.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ c.net }}</p>
       </template>

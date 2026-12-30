@@ -124,7 +124,6 @@ const stats = computed(() => [
         </div>
         <button class="playback-button" :disabled="report.snapshots.length < 2" @click="play">{{ playing ? t.pause : frame === undefined ? t.play : frame >= report.snapshots.length-1 ? t.replay : t.resume }}</button>
         <button v-if="frame !== undefined" class="playback-button" @click="pause(); frame = undefined">{{ t.end }}</button>
-        <time v-if="frame !== undefined">{{ new Date(report.snapshots[frame].effectiveTime * 1000).toISOString().slice(0,10) }}</time>
       </section>
       <DiagnosisBar :report="report" :original="original" :chinese="chinese" :t="t" :diagnosis="diagnosis" @metric="lastLayer" @jump="select({ kind: 'fault', from: report.snapshots[diagnosis.jump!.index].sha, to: report.snapshots[diagnosis.jump!.index+1].sha })"/>
       <ExclusionBar :patterns="patterns" :chinese="chinese" :cli="cli" @restore="patterns = patterns.filter(p => p !== $event)" @clear="patterns = []"/>

@@ -1,5 +1,5 @@
-import type { StrataReport } from '../../shared/schema'
-import { groupFaults } from '../../shared/fault-policy'
+import type { StrataReport } from '../../shared/schema.js'
+import { groupFaults } from '../../shared/fault-policy.js'
 export type Window = 'all' | '3' | '1'
 export function cutoff(seconds: number, years: number) {
   const d = new Date(seconds * 1000)

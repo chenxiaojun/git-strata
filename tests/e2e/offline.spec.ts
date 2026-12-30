@@ -30,6 +30,14 @@ test('离线切换主题和语言，连续两次下载并重开干净的 HTML', 
 
 test('本地 HTTP 报告导出后关服，断网重开仍可钻探', async ({ page, context }, info) => {
   const file = info.outputPath('from-server.html')
+  const external: string[] = []
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route('**/*', route => {
+    if (route.request().url().startsWith('http://127.0.0.1:')) return route.continue()
+    external.push(route.request().url())
+    return route.abort()
+  })
   await withRepo([{ files: { 'src/entry.ts': 'a\nb\n' }, subject: 'first version' }], async repo => {
     const child = spawn(process.execPath, ['dist/cli/index.js', repo, '--no-open', '--no-cache'])
     const exit = once(child, 'exit')
@@ -42,14 +50,18 @@ test('本地 HTTP 报告导出后关服，断网重开仍可钻探', async ({ pa
       const download = page.waitForEvent('download')
       await page.getByRole('button', { name: 'Export HTML' }).click()
       await (await download).saveAs(file)
+      expect(external).toEqual([])
+      expect(errors).toEqual([])
     } finally {
       child.kill('SIGINT')
       await exit
     }
   })
+  await page.unroute('**/*')
   await context.setOffline(true)
   await page.goto(pathToFileURL(file).href)
   await page.locator('.layer').click()
   await expect(page.getByRole('dialog')).toContainText('first version')
   await expect(page.getByRole('dialog')).toContainText('src/entry.ts')
+  expect(errors).toEqual([])
 })

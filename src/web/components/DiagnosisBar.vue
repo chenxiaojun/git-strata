@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AttributionStatus from './AttributionStatus.vue'
 import { computed } from 'vue'
 import type { StrataReport } from '../../shared/schema'
 import type { Labels } from '../i18n/en'
@@ -15,23 +16,25 @@ const jumpDate = computed(() => {
 const signed = (n: number) => (n >= 0 ? '+' : '') + number(n)
 const summary = computed(() => {
   const { report, diagnosis: d, chinese, t } = props
-  if (report.faults.length && d.jump) return chinese
-    ? `${jumpDate.value} 最大单次跃迁：${signed(d.jump.delta)} 行。`
-    : `Largest jump in ${jumpDate.value}: ${signed(d.jump.delta)} lines.`
   if (groups.value.length) {
     const peak = Math.max(...groups.value.map(g => g.peak))
     return chinese ? `默认已过滤缓存异常峰值 ${number(peak)} 行；当前存量 ${number(d.total)} 行。`
       : `Default-filtered cache anomalies peaked at ${number(peak)} lines; ${number(d.total)} live lines remain.`
   }
+  if (d.jump) return chinese
+    ? `采样历史覆盖 ${report.snapshots.length} 个切片；点击指标查看存量结构与区间变化。`
+    : `History spans ${report.snapshots.length} snapshots; inspect the metrics for composition and interval changes.`
   return report.snapshots.length ? `${t.total}：${number(d.total)} ${t.lineUnit}` : (chinese ? '仓库中暂无提交。' : 'No commits in this repository.')
 })
-const cacheSources = (intervals: number[]) => props.original.attribution.filter(a => a.scope === 'cache' && intervals.includes(a.interval))
+const cacheSources = (intervals: number[]) => intervals.map(interval => ({
+  interval, attribution: props.original.attribution.find(a => a.scope === 'cache' && a.interval === interval)
+}))
 </script>
 <template>
   <section class="diagnosis">
     <p>{{ report.repository.shallow ? (chinese ? '可见历史 · ' : 'Visible history · ') : '' }}{{ summary }}</p>
     <div class="metrics">
-      <button :disabled="!report.snapshots.length" @click="$emit('metric','total')">{{ t.total }} · {{ report.snapshots.length ? number(diagnosis.total) : '—' }} {{ report.snapshots.length ? t.lineUnit : '' }}</button>
+      <button :disabled="!report.snapshots.length" @click="$emit('metric','total')">{{ t.total }} · {{ report.snapshots.length ? number(diagnosis.total) : '—' }}</button>
       <button :disabled="diagnosis.early === null" @click="$emit('metric','early')">{{ t.earlyYears }}{{ diagnosis.first === undefined ? '' : ' (' + diagnosis.first + '–' + (diagnosis.first+1) + ')' }} · {{ diagnosis.early === null ? '—' : (diagnosis.early*100).toFixed(1)+'%' }}</button>
       <button :disabled="!diagnosis.jump" @click="$emit('jump')">{{ t.largestJump }}{{ jumpDate ? ' ('+jumpDate+')' : '' }} · {{ diagnosis.jump ? signed(diagnosis.jump.delta)+' '+t.lineUnit : '—' }}</button>
       <button :disabled="diagnosis.age === null" @click="$emit('metric','age')">{{ t.medianAge }} · {{ diagnosis.age === null ? '—' : number(diagnosis.age)+' '+t.ageUnit }}</button>
@@ -45,11 +48,13 @@ const cacheSources = (intervals: number[]) => props.original.attribution.filter(
         <p>{{ g.paths.length ? g.paths.map(id => original.paths[id]).join(', ') : t.filteredScope }}</p>
         <details v-if="g.intervals.length" class="source-details">
           <summary>{{ t.viewSources }} →</summary>
-          <section v-for="a in cacheSources(g.intervals)" :key="a.interval">
-            <p>{{ date(a.interval) }} → {{ date(a.interval+1) }}</p>
-            <p v-if="a.trigger">{{ chinese ? '主线触发点' : 'Mainline trigger' }} · {{ a.trigger.sha.slice(0,8) }} · {{ signed(a.trigger.net) }} {{ t.lineUnit }}</p>
-            <p v-for="c in a.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ signed(c.net) }} {{ t.lineUnit }}</p>
-            <p v-if="!a.trigger && !a.top.length">{{ t.noSources }}</p>
+          <section v-for="{ interval, attribution: a } in cacheSources(g.intervals)" :key="interval">
+            <p>{{ date(interval) }} → {{ date(interval+1) }}</p>
+            <AttributionStatus :attribution="a" :t="t"/>
+            <template v-if="a && a.status !== 'invalidated'">
+            <p v-if="a!.trigger">{{ chinese ? '主线触发点' : 'Mainline trigger' }} · {{ a.trigger!.sha.slice(0,8) }} · {{ signed(a.trigger!.net) }} {{ t.lineUnit }}</p>
+              <p v-for="c in a.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ signed(c.net) }} {{ t.lineUnit }}</p>
+            </template>
           </section>
         </details>
         <small v-else>{{ t.noSources }}</small>

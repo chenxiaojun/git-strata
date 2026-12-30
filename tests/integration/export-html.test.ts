@@ -38,3 +38,24 @@ test('--out 不占端口、拒绝意外覆盖、支持 --force 和 -f，恶意�
     } finally { server.close() }
   })
 })
+
+test('v2 JSON stdout 纯净，HTML 保留可恢复原报告与独立视图偏好', async () => {
+  const { injectReport } = await import('../../src/shared/html.js')
+  const { project } = await import('../../src/shared/projection.js')
+  await withRepo([{ files: { 'src/a': 'a\n', 'generated/b': 'b\n', '.cache/data': 'c\n' } }], async path => {
+    const { stdout } = await promisify(execFile)(process.execPath, ['dist/cli/index.js', path, '--json', '--no-cache'])
+    const report = JSON.parse(stdout)
+    expect(report.schemaVersion).toBe(2)
+    expect(report.paths).toEqual(['generated/b','src/a'])
+    expect(report).toHaveProperty('events')
+    expect(report).toHaveProperty('intervals')
+    expect(stdout).not.toContain(path)
+    const html = injectReport(await readFile('dist/web/template.html','utf8'), report, { dark: false, chinese: false, exclusions: ['generated/**'] })
+    const nodes = [...html.matchAll(/<script id="strata-data" type="application\/json">(.+?)<\/script>/g)]
+    expect(nodes).toHaveLength(1)
+    const embedded = JSON.parse(nodes[0][1])
+    expect(embedded.paths).toEqual(report.paths)
+    expect(project(embedded, embedded.preferences.exclusions).summary.totalLines).toBe(1)
+    expect(project(embedded).summary.totalLines).toBe(2)
+  })
+})

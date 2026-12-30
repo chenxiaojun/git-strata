@@ -60,3 +60,21 @@ export function benchmarkHistory() {
   }
   return revisions
 }
+
+// 4 个主线提交，UTC 起点固定；刷新间隔 11 天，最后完整删除缓存。
+export function noiseHistory(): Revision[] {
+  const cache = '.helm/repo/cache/'
+  const files = {
+    [cache+'primary.yaml']: 'a\n'.repeat(73000),
+    [cache+'one/copy.yaml']: 'b\n'.repeat(16000),
+    [cache+'two/copy.yaml']: 'b\n'.repeat(16000),
+    [cache+'control.yaml']: 'c\n'.repeat(16000)
+  }
+  const start = Date.UTC(2020,0,1)/1000
+  return [
+    { time: start, files: { 'src/main.ts': 'code\n'.repeat(100) } },
+    { time: start+86400, files },
+    { time: start+12*86400, files: Object.fromEntries(Object.entries(files).map(([p,v]) => [p, v.replaceAll('a','d').replaceAll('b','e').replaceAll('c','f')])) },
+    { time: start+23*86400, files: Object.fromEntries(Object.keys(files).map(p => [p,null])) }
+  ]
+}

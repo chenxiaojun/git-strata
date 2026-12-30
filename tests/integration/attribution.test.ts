@@ -78,3 +78,18 @@ test('多级合并保留原始来源，后续无关修改不重复调查常驻�
     expect(r.attribution[0].trigger?.sha).toBe(r.snapshots[2].sha)
   })
 })
+
+test('自定义排除使普通区间来源失效，默认缓存调查仍保留完整状态', async () => {
+  const { project } = await import('../../src/shared/projection.js')
+  await withRepo([
+    { files: { 'src/base': 'one\n' } },
+    { files: { 'src/data': 'data\n'.repeat(22000), '.cache/data': 'cache\n'.repeat(23000) } }
+  ], async path => {
+    const { report } = await analyze(options(path))
+    expect(report.attribution.map(a => a.scope).sort()).toEqual(['cache','window'])
+    const filtered = project(report, ['src/data'])
+    expect(filtered.attribution.find(a => a.scope !== 'cache')).toMatchObject({ status: 'invalidated', top: [], trigger: undefined })
+    expect(filtered.attribution.find(a => a.scope === 'cache')).toEqual(report.attribution.find(a => a.scope === 'cache'))
+    expect(project(report).snapshots.map(s => s.totalLines)).toEqual(report.snapshots.map(s => s.totalLines))
+  })
+})

@@ -1,6 +1,6 @@
-import { detect, groupFaults, policy } from '../../src/shared/fault-policy'
-import { rank } from '../../src/shared/projection'
-import type { StrataReport, Snapshot, Fault } from '../../src/shared/schema'
+import { detect, groupFaults, policy } from '../../src/shared/fault-policy.js'
+import { rank } from '../../src/shared/projection.js'
+import type { StrataReport, Snapshot, Fault } from '../../src/shared/schema.js'
 
 function report(year: number, months: number, totals: number[]): StrataReport {
   const snapshots: Snapshot[] = []

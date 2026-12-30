@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.0 — 2026-12-30
+
+- Show complete, partial, timed-out, skipped, missing and invalidated source coverage at both drilldown entrances, with bilingual limits, progress and retained candidates. / 两处钻探入口呈现双语归因覆盖、预算限制、进度与保留候选。
+- Remove duplicate total-line units and playback dates; prioritize already-filtered cache anomalies in the diagnosis. / 去除重复单位与回放日期，诊断优先说明默认已过滤缓存异常。
+- Add deterministic cache-noise and 10K-path browser fixtures, integration acceptance and phase/size/coverage benchmark metrics. / 增加缓存异常与万路径确定性夹具、集成验收和分项压测指标。
+- Document compound fault thresholds, long-window limitations, merge investigation budgets, local committed ignore-revision lists, JSON v2 migration and automatic v1 cache invalidation. / 补齐复合断层、长窗限制、Merge 查询预算、本地已提交忽略列表、JSON v2 迁移与 v1 缓存自动失效说明。
+- Exported HTML retains recoverable original paths despite view exclusions; review before public sharing. Real large-repository benchmarking remains outstanding. / 导出 HTML 保留可恢复原始路径，分享前须检查；真实大仓基准待补齐。
+- Known performance limitation: on the synthetic 10K-path × 36-snapshot fixture, file exclusion p95 was 836.3 ms and directory exclusion p95 was 800.3 ms, both exceeding the 200 ms target; restoration p95 was 32.0 ms and second HTML export p95 was 77.4 ms. Environment: Ryzen 7 PRO 4750U / 4 logical CPUs / 15.62 GiB / WSL2 / Chromium 159.0.8154.58, 30 samples per interaction after three warmups. Real large-repository benchmarking remains unverified; incremental projection optimization will be evaluated next. / 已知性能限制：10K 路径 × 36 片合成夹具下，文件排除 p95 为 836.3 ms、目录排除 p95 为 800.3 ms，均超过 200 ms 目标；恢复 p95 为 32.0 ms，二次 HTML 导出 p95 为 77.4 ms。环境：Ryzen 7 PRO 4750U / 4 逻辑 CPU / 15.62 GiB / WSL2 / Chromium 159.0.8154.58，预热 3 次后每类交互采样 30 次。真实大仓基准尚未验证，后续计划评估增量投影优化。
+
 ## v0.1.0
 
 ### Added
