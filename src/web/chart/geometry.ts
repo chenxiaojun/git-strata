@@ -1,7 +1,8 @@
+import type { GroupScope, Groups } from '../../shared/dimensions'
 import type { Snapshot } from '../../shared/schema'
 import { timeline, verticalScale } from './scale'
 
-export function geometry(snapshots: Snapshot[], cohorts: number[], width: number, height: number, percent = false) {
+export function geometry(snapshots: Snapshot[], cohorts: number[], width: number, height: number, percent = false, groups?: Groups) {
   const { ticks: years, positions } = timeline(snapshots, width)
   const scale = verticalScale(Math.max(0, ...snapshots.map(s => s.totalLines)), height)
   const y = percent ? (n: number) => height * (1 - n / 100) : scale.y
@@ -14,8 +15,12 @@ export function geometry(snapshots: Snapshot[], cohorts: number[], width: number
     return totals.map((sum, i) => [positions[i], y(sum)])
   }
   let lower = boundary()
-  const layers = [...cohorts].sort((a, b) => a - b).map(year => {
-    snapshots.forEach((s, i) => { totals[i] += percent ? (s.totalLines ? (s.cohortLines[year] ?? 0) / s.totalLines * 100 : 0) : s.cohortLines[year] ?? 0 })
+  const ids = groups ? groups.keys.map((_, i) => i) : [...cohorts].sort((a, b) => a - b)
+  const layers = ids.map(year => {
+    snapshots.forEach((s, i) => {
+      const lines = groups ? groups.lines[i][year] : s.cohortLines[year] ?? 0
+      totals[i] += percent ? (s.totalLines ? lines / s.totalLines * 100 : 0) : lines
+    })
     const upper = boundary()
     const points = [...upper, ...lower.slice().reverse()]
     lower = upper
@@ -33,6 +38,7 @@ export function geometry(snapshots: Snapshot[], cohorts: number[], width: number
 
 export type Selection =
   | { kind: 'summary'; sha: string; years?: number[]; distribution?: boolean }
+  | { kind: 'group'; sha: string; key: string; scope: GroupScope }
   | { kind: 'layer'; year: number; sha: string }
   | { kind: 'fault'; from: string; to: string }
   | { kind: 'hotspot'; path: string }

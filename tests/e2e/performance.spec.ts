@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test'
 import { performanceReport } from '../fixtures/report.js'
 import { injectReport } from '../../src/shared/html.js'
 
-test('10K 路径 × 36 片：离线解析、排除、恢复、二次导出性能', async ({ page, context, browser }, info) => {
+for (const dimension of ['year', 'directory', 'language']) test(dimension + ' 10K 路径 × 36 片：离线解析、排除、恢复、二次导出性能', async ({ page, context, browser }, info) => {
   test.setTimeout(180000)
   const report = performanceReport()
   const target = info.outputPath('10k.html')
@@ -28,6 +28,8 @@ test('10K 路径 × 36 片：离线解析、排除、恢复、二次导出性能
   await page.goto(pathToFileURL(target).href)
   await expect(page.locator('.sheet')).toBeVisible()
   const firstReadyMs = performance.now()-start
+  await page.getByRole('button', { name: 'By ' + dimension, exact: true }).click()
+  await expect(page.locator('.legend strong')).toHaveText(dimension === 'year' ? 'Year written' : dimension === 'directory' ? 'Directory' : 'Language')
   const parseMs = await page.evaluate(() => (window as unknown as { reportParseMs: number }).reportParseMs)
   const samples: Record<string, number[]> = { file: [], directory: [], restore: [], export: [] }
   // 在浏览器内测量真实 DOM 点击到下一帧，避免把 Playwright 的动作等待计入投影时间。
@@ -81,7 +83,7 @@ test('10K 路径 × 36 片：离线解析、排除、恢复、二次导出性能
   const hits = new Map<number, number>()
   for (const id of profile.samples ?? []) hits.set(id, (hits.get(id) ?? 0)+1)
   const hotFunctions = profile.nodes.map(n => ({ name: n.callFrame.functionName, line: n.callFrame.lineNumber, column: n.callFrame.columnNumber, samples: hits.get(n.id) ?? 0 })).sort((a,b) => b.samples-a.samples).slice(0,10)
-  const result = { hotFunctions, device: { cpu: cpus()[0]?.model, logicalCpus: cpus().length, memoryGiB: totalmem()/1024**3, os: platform()+' '+release(), chromium: browser.version() }, paths: report.paths.length, slices: report.snapshots.length, firstReadyMs, parseMs, statistics, p95TargetMs: 200 }
+  const result = { dimension, hotFunctions, device: { cpu: cpus()[0]?.model, logicalCpus: cpus().length, memoryGiB: totalmem()/1024**3, os: platform()+' '+release(), chromium: browser.version() }, paths: report.paths.length, slices: report.snapshots.length, firstReadyMs, parseMs, statistics, p95TargetMs: 200 }
   console.log('PERFORMANCE '+JSON.stringify(result))
   for (const key of ['file', 'directory', 'restore']) expect(statistics[key].p95, key).toBeLessThan(200)
   await info.attach('performance', { body: JSON.stringify(result,null,2), contentType: 'application/json' })

@@ -30,10 +30,17 @@ const original = shallowRef(props.report)
 const patterns = ref<string[]>(props.preferences?.exclusions ?? [])
 const range = ref<Range>(props.preferences?.range ?? [0, original.value.snapshots.length - 1])
 const percent = ref(props.preferences?.percent ?? false)
+const dimensions = ['year', 'directory', 'language'] as const
+const dimension = ref(props.preferences?.dimension ?? 'year')
 const project = createProjection(original.value)
 const projected = computed(() => project(patterns.value))
 const expanded = ref(false)
 const report = computed(() => windowReport(projected.value, range.value))
+const groups = computed(() => {
+  // 先应用排除集合，再读取同一索引的区间计数。
+  if (dimension.value === 'year' || !projected.value.paths.length) return
+  return project.groups(dimension.value, range.value)
+})
 const diagnosis = computed(() => diagnose(report.value.snapshots))
 const cli = computed(() => command(original.value, patterns.value))
 const toast = ref<{ pattern: string; path: string; lines: number }>()
@@ -70,8 +77,8 @@ function select(selection: Selection) {
 async function save(format: 'html' | 'png') {
   failed.value = false
   try {
-    if (format === 'html') exportHtml(props.shell!, original.value, { dark: dark.value, chinese: chinese.value, exclusions: patterns.value, range: range.value, percent: percent.value })
-    else await exportPng(sheet.value!.querySelector('svg.plot')!, report.value, t.value)
+    if (format === 'html') exportHtml(props.shell!, original.value, { dark: dark.value, chinese: chinese.value, exclusions: patterns.value, range: range.value, percent: percent.value, dimension: dimension.value })
+    else await exportPng(sheet.value!.querySelector('svg.plot')!, report.value, t.value, groups.value)
   } catch (error) {
     failed.value = true
     console.error(error)
@@ -120,11 +127,16 @@ const stats = computed(() => [
       <p v-if="report.repository.shallow" class="warning">{{ t.shallow }}</p>
       <DiagnosisBar :report="report" :original="original" :chinese="chinese" :t="t" :diagnosis="diagnosis" @metric="lastLayer" @jump="select({ kind: 'fault', from: report.snapshots[diagnosis.jump!.index].sha, to: report.snapshots[diagnosis.jump!.index+1].sha })"/>
       <ExclusionBar :patterns="patterns" :t="t" :cli="cli" @restore="restore" @clear="restore()"/>
-      <StrataChart :percent="percent" :report="report" :t="t" @select="select">
+      <StrataChart :groups="groups" :percent="percent" :report="report" :t="t" @select="select">
         <template #mode>
-          <div class="axis-toggle" role="group" :aria-label="t.axisMode">
-            <button :aria-pressed="!percent" @click="percent = false">{{ t.lineCount }}</button>
-            <button :aria-pressed="percent" @click="percent = true">{{ t.share }}</button>
+          <div class="chart-controls">
+            <div v-if="original.paths.length" class="axis-toggle" role="group" :aria-label="t.dimension">
+              <button v-for="key in dimensions" :key="key" :aria-pressed="dimension === key" @click="dimension = key">{{ t.by[key] }}</button>
+            </div>
+            <div class="axis-toggle" role="group" :aria-label="t.axisMode">
+              <button :aria-pressed="!percent" @click="percent = false">{{ t.lineCount }}</button>
+              <button :aria-pressed="percent" @click="percent = true">{{ t.share }}</button>
+            </div>
           </div>
         </template>
         <TimeRange v-if="original.snapshots.length > 2" v-model="range" :snapshots="original.snapshots" :t="t"/>

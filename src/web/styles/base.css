@@ -151,3 +151,7 @@ button:disabled { opacity: .5; cursor: default; }
   .chart-hint { font-size: 11px; }
   .diagnosis { padding: 10px 0; }
 }
+.chart-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chart-controls button { white-space: nowrap; }
+.legend span { max-width: 100%; overflow-wrap: anywhere; }
+.legend i { flex-shrink: 0; }

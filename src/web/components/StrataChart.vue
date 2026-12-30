@@ -2,6 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import type { StrataReport } from '../../shared/schema'
 import { geometry, type Selection } from '../chart/geometry'
+import type { Groups } from '../../shared/dimensions'
+import { groupLabel, shorten } from '../chart/groups'
 import { nearest } from '../chart/scale'
 import { mineral } from '../chart/palette'
 import type { Labels } from '../i18n/en'
@@ -9,7 +11,7 @@ import ChartAxis from './ChartAxis.vue'
 import Crosshair from './Crosshair.vue'
 import FaultLayer from './FaultLayer.vue'
 
-const props = defineProps<{ report: StrataReport; t: Labels; percent?: boolean }>()
+const props = defineProps<{ report: StrataReport; t: Labels; percent?: boolean; groups?: Groups }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
 const frame = ref<HTMLDivElement>()
 const w = ref(1080)
@@ -19,9 +21,14 @@ const left = computed(() => {
   const peak = Math.max(0, ...props.report.snapshots.map(s => s.totalLines))
   return Math.max(56, (Math.ceil(peak / 1000) * 2).toLocaleString(props.t.locale).length * 8 + 22)
 })
-const width = computed(() => Math.max(120, w.value - left.value - 48))
+const right = computed(() => props.groups ? Math.min(156, Math.round(w.value * .27)) : 48)
+const labelFor = (id: number) => props.groups ? groupLabel(props.groups.keys[id], props.t) : String(id)
+const hint = computed(() => props.groups
+  ? (props.percent ? props.t.groupShare : props.t.groupHint)[props.groups.dimension]
+  : props.percent ? props.t.shareHint : props.t.linesHint)
+const width = computed(() => Math.max(120, w.value - left.value - right.value))
 const height = computed(() => h.value - 82)
-const chart = computed(() => geometry(props.report.snapshots, props.report.cohorts, width.value, height.value, props.percent))
+const chart = computed(() => geometry(props.report.snapshots, props.report.cohorts, width.value, height.value, props.percent, props.groups))
 const faultPositions = computed(() => new Map(props.report.snapshots.map((s,i) => [s.sha, chart.value.positions[i]])))
 const hasLines = computed(() => props.report.snapshots.some(s => s.totalLines > 0))
 const hover = ref<{ index: number; y: number; year?: number }>()
@@ -43,20 +50,25 @@ function locate(event: MouseEvent) {
   const y = event.clientY - rect.top - 40
   if (x < 0 || x > width.value || y < 0 || y > height.value) return
   const target = event.target as SVGElement
-  const year = target.getAttribute('data-year')
+  const year = target.getAttribute('data-layer')
   return { index: nearest(chart.value.positions, x), y, year: year ? Number(year) : undefined }
 }
 
 function selectLayer(event: MouseEvent, year: number) {
   const hit = locate(event)
-  if (hit) emit('select', { kind: 'layer', year, sha: props.report.snapshots[hit.index].sha })
+  if (!hit) return
+  const sha = props.report.snapshots[hit.index].sha
+  if (props.groups) {
+    const { dimension, nested, top, keys } = props.groups
+    emit('select', { kind: 'group', key: keys[year], scope: { dimension, nested, top }, sha })
+  } else emit('select', { kind: 'layer', year, sha })
 }
 </script>
 
 <template>
   <section class="profile">
     <div class="section-title">
-      <h2><span class="section-mark" aria-hidden="true">A—A′</span>{{ t.section }}<small>{{ percent ? t.shareHint : t.linesHint }}</small></h2>
+      <h2><span class="section-mark" aria-hidden="true">A—A′</span>{{ t.section }}<small>{{ hint }}</small></h2>
       <slot name="mode"/>
       <span v-if="report.faults.length" class="fault-key"><i/>{{ t.faults }} ({{ report.faults.length }}) · {{ t.faultHint }}</span>
     </div>
@@ -74,7 +86,8 @@ function selectLayer(event: MouseEvent, year: number) {
         </defs>
         <g :transform="`translate(${left} 40)`">
           <g v-for="(layer, i) in chart.layers" :key="layer.year">
-            <path class="layer" :d="layer.d" :data-year="layer.year" :fill="mineral(i)"
+            <path class="layer" :d="layer.d" :data-layer="layer.year" :data-year="groups ? undefined : layer.year"
+              :data-group="groups ? labelFor(layer.year) : undefined" :fill="mineral(i, groups?.keys[i] === '')"
               @click="selectLayer($event, layer.year)"/>
             <path v-if="i%3 !== 1" :d="layer.d" :fill="`url(#${pattern}-${i%3 ? 'dot' : 'hatch'})`" pointer-events="none"/>
           </g>
@@ -82,8 +95,9 @@ function selectLayer(event: MouseEvent, year: number) {
           <FaultLayer :faults="report.faults" :positions="faultPositions" :height="height" :t="t"
             @select="emit('select', { kind: 'fault', from: $event.from, to: $event.to })"/>
           <text v-for="label in chart.labels" :key="label.year" class="year-label" :x="width + 13"
-            :y="label.y + 4" fill="var(--ink)" pointer-events="none">{{ label.year }}</text>
+            :y="label.y + 4" fill="var(--ink)" pointer-events="none">{{ groups ? shorten(labelFor(label.year), right - 13) : label.year }}</text>
           <Crosshair v-if="hover" :snapshot="report.snapshots[hover.index]" :year="hover.year"
+            :group="groups && hover.year !== undefined ? { label: labelFor(hover.year), lines: groups.lines[hover.index][hover.year] } : undefined"
             :x="chart.positions[hover.index]" :y="hover.y" :width="width" :height="height" :t="t"/>
         </g>
       </svg>
@@ -99,8 +113,8 @@ function selectLayer(event: MouseEvent, year: number) {
       </button>
     </details>
     <div v-if="hasLines" class="legend">
-      <strong>{{ t.cohorts }}</strong>
-      <span v-for="(layer, i) in chart.layers" :key="layer.year"><i :style="{ background: mineral(i) }"/>{{ layer.year }}</span>
+      <strong>{{ groups ? t.group[groups.dimension] : t.cohorts }}</strong>
+      <span v-for="(layer, i) in chart.layers" :key="layer.year"><i :style="{ background: mineral(i, groups?.keys[i] === '') }"/>{{ labelFor(layer.year) }}</span>
     </div>
   </section>
 </template>

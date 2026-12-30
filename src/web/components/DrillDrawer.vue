@@ -4,6 +4,8 @@ import type { StrataReport } from '../../shared/schema'
 import type { Selection } from '../chart/geometry'
 import { month } from '../chart/view'
 import { exclusions, pathPattern } from '../../shared/exclusions'
+import { adjust, groupOf } from '../../shared/dimensions'
+import { groupLabel } from '../chart/groups'
 import { rank } from '../../shared/projection'
 import AttributionStatus from './AttributionStatus.vue'
 import PathLabel from './PathLabel.vue'
@@ -79,6 +81,33 @@ const detail = computed(() => {
     }
   }
   const snap = report.snapshots.find(v => v.sha === s.sha)!
+  if (s.kind === 'group') {
+    const { dimension, top } = s.scope
+    const files = new Map<string, number>(), members = new Map<string, number>()
+    const ids = new Set<number>()
+    const excluded = exclusions(props.patterns ?? [])
+    const index = (props.fullReport ?? report).snapshots.findIndex(v => v.sha === s.sha)
+    let total = 0
+    report.events.forEach((events, id) => {
+      const path = report.paths[id]
+      const key = groupOf(path, s.scope)
+      if ((s.key ? key !== s.key : top.includes(key)) || excluded(path)) return
+      const stateId = events.findLast(([i]) => i <= index)?.[1]
+      if (stateId == null) return
+      const state = report.states[stateId]
+      const lines = Object.values(state.lines).reduce((a,b) => a+b, 0)
+      files.set(path, lines)
+      total += lines
+      if (!s.key) adjust(members, key, lines)
+      for (const origin of state.origins) ids.add(origin)
+    })
+    const share = (n: number, base: number) => (base ? n / base * 100 : 0).toFixed(1) + '%'
+    const breakdown = [...members].sort((a,b) => b[1]-a[1]).slice(0,10)
+      .map(([key,n]) => [groupLabel(key,t), number(n) + ' · ' + share(n,total)])
+    return { title: groupLabel(s.key,t) + ' ' + t.groupTitle[dimension], commits: [...ids], ranking: rank(files),
+      rows: [[t.date, date(snap.timestamp)], [t.lines, number(total)], [t.share, share(total,snap.totalLines)]],
+      breakdown }
+  }
   if (s.kind === 'summary') {
     const files = new Map<string, number>(), ids = new Set<number>()
     const years = s.years ?? report.cohorts
@@ -117,7 +146,8 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
   const patterns = props.patterns ?? []
   const prior = selection === previous ? rankings.value : []
   if (!value.ranking && !prior.length) return
-  rankings.value = (['directories', 'files'] as const).map((key, i) => {
+  const keys = selection.kind === 'group' ? ['files'] as const : ['directories', 'files'] as const
+  rankings.value = keys.map((key, i) => {
     const directory = key === 'directories'
     const entries = (value.ranking?.[key] ?? []).map(entry => ({
       ...entry, pattern: pathPattern(entry.path, directory), parent: false, hidden: false
@@ -149,6 +179,10 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
       <p v-if="detail.subtitle">{{ detail.subtitle }}</p>
       <div class="readings">
         <div v-for="[key, value] in detail.rows" :key="key"><span>{{ key }}</span><b>{{ value }}</b></div>
+      </div>
+      <div v-if="selection.kind === 'group' && detail.breakdown?.length" class="readings breakdown">
+        <h3>{{ t.group[selection.scope.dimension] }} · Top 10</h3>
+        <div v-for="[label, value] in detail.breakdown" :key="label"><span>{{ label }}</span><b>{{ value }}</b></div>
       </div>
       <section v-for="group in rankings" :key="group.label">
         <h3>{{ group.label }} · Top 10</h3>

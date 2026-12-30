@@ -1,3 +1,4 @@
+import { adjust, directoryOf, groupCounts, groupLayers, languageOf, type GroupDimension } from './dimensions.js'
 import type { Attribution, Counts, PathState, Ranking, Snapshot, StrataReport } from './schema.js'
 import { detect, groupFaults } from './fault-policy.js'
 import { exclusions } from './exclusions.js'
@@ -133,13 +134,14 @@ type YearGroup = {
 // 每个页面独享一份可变索引。只返回新读数和排名，之前的报告不引用这些 Map。
 export function createProjection(report: StrataReport) {
   const slices = report.snapshots.map(() => ({
-    fileCount: 0, totalLines: 0, years: new Map<number, YearGroup>(),
+    groups: groupCounts(), fileCount: 0, totalLines: 0, years: new Map<number, YearGroup>(),
     large: new Map<number, LargeFile>(), deltaDirs: new Map<string, number>(), deltas: new Map<string, number>()
   }))
   const hidden = new Set<number>()
 
   function apply(id: number, sign: 1 | -1) {
     const path = report.paths[id], events = report.events[id]
+    const root = directoryOf(path), nested = directoryOf(path, true), language = languageOf(path)
     let previous = 0
     for (let k = 0; k < events.length; k++) {
       const [start, key] = events[k]
@@ -157,6 +159,9 @@ export function createProjection(report: StrataReport) {
       const counts = Object.entries(state.lines)
       for (let i = start; i < end; i++) {
         const slice = slices[i]
+        adjust(slice.groups.directory, root, sign * lines)
+        adjust(slice.groups.nested, nested, sign * lines)
+        adjust(slice.groups.language, language, sign * lines)
         slice.fileCount += sign
         slice.totalLines += sign * lines
         if (state.large) {
@@ -186,7 +191,7 @@ export function createProjection(report: StrataReport) {
   }
 
   report.paths.forEach((_, id) => apply(id, 1))
-  return (patterns: string[]) => {
+  function update(patterns: string[]) {
     const exclude = exclusions(patterns)
     report.paths.forEach((path, id) => {
       const skip = exclude(path)
@@ -208,4 +213,8 @@ export function createProjection(report: StrataReport) {
         large: [...large.values()], rankChanges: () => ranking(deltas, deltaDirs) }
     })
   }
+  function groups(dimension: GroupDimension, [start, end]: [number, number]) {
+    return groupLayers(slices.slice(start, end + 1).map(s => s.groups), dimension)
+  }
+  return Object.assign(update, { groups })
 }
