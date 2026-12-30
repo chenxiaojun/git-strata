@@ -1,14 +1,15 @@
 import { test, expect } from './report.js'
 test('离线切换纵轴与时间窗', async ({ page, offlineUrl }) => {
   expect(offlineUrl).toMatch(/^file:/)
-  await page.getByRole('button', { name: '100%', exact: true }).click()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
   const markers = await page.locator('.fault').count()
   expect(markers).toBeGreaterThan(0)
   for (const chinese of [false, true]) {
     if (chinese) await page.locator('.language').click()
-    await expect(page.locator('.axes > text').first()).toHaveText('%')
+    await expect(page.locator('.axes > text[text-anchor=end]')).toHaveText(['0%', '25%', '50%', '75%', '100%'])
+    await expect(page.locator('.section-title small')).toContainText(chinese ? '各年份代码占总量的比例变化' : 'share of total lines')
     await expect(page.locator('.axes')).not.toContainText('KLOC')
-    await expect(page.locator('.fault-key')).toContainText(`${chinese ? '断层' : 'Faults'} (${markers})`)
+    await expect(page.locator('.fault-key')).toContainText(`${chinese ? '大幅变动' : 'Major shifts'} (${markers})`)
     const lines = page.locator('.fault path[stroke-dasharray="6 4"]')
     await expect(lines).toHaveCount(markers)
     for (const line of await lines.all()) {
@@ -21,11 +22,12 @@ test('离线切换纵轴与时间窗', async ({ page, offlineUrl }) => {
     }
   }
   await page.locator('.fault').first().click()
-  await expect(page.getByRole('dialog')).toContainText('断层类型')
+  await expect(page.getByRole('dialog')).toContainText('变动类型')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'KLOC', exact: true }).click()
-  await expect(page.locator('.axes > text').first()).toContainText('KLOC')
-  await page.locator('.view-tools select').selectOption('1')
+  await page.getByRole('button', { name: '行数', exact: true }).click()
+  await expect(page.locator('.axes > text[text-anchor=end]')).toHaveText(['0','500','1k','1.5k','2k'])
+  await expect(page.locator('.section-title small')).toHaveText('每一层 = 当年写下、至今仍在的代码')
+  await page.getByRole('slider').first().press('ArrowRight')
   await expect(page.locator('.plot')).toBeVisible()
 })
 
@@ -92,7 +94,7 @@ test.describe('抽屉操作列', () => {
     await page.locator('.language').click()
     await page.locator('.layer').click()
     const drawer = page.getByRole('dialog')
-    await expect(drawer).toContainText('嵌套目录互有包含，不可直接相加。')
+    await expect(drawer).toContainText('子目录已计入上级目录，请勿直接求和')
     await expect(drawer.locator('.rank-heading').first()).toHaveText('行数')
     const columns = await drawer.locator('.rank').evaluateAll(rows => rows.map(row => ({
       action: row.querySelector('.exclude-action')!.getBoundingClientRect().left,
@@ -113,11 +115,38 @@ test('准星离开绘图区后不残留；非悬停态虚线来自完整断层�
   await expect(page.locator('.crosshair')).toBeVisible()
   await page.locator('.wordmark').hover()
   await expect(page.locator('.crosshair')).toHaveCount(0)
-  await expect(page.locator('.playhead')).toHaveCount(0)
   const paths = await page.locator('.plot path[stroke-dasharray]').evaluateAll(nodes => nodes.map(n => ({ owner: n.parentElement!.getAttribute('class'), d: n.getAttribute('d') })))
   expect(paths.length).toBeGreaterThan(0)
   for (const path of paths) {
     expect(path.owner).toBe('fault')
     expect(path.d).toMatch(/^M0 0V\d/)
   }
+})
+
+test('首页三项统计与三张洞察卡，最大变动和虚线打开同一区间', async ({ page, offlineUrl }) => {
+  expect(page.url()).toBe(offlineUrl)
+  await expect(page.locator('.info dt')).toHaveText(['Commits', 'Files', 'Current lines'])
+  await expect(page.locator('.metrics button')).toHaveCount(3)
+  await expect(page.locator('.diagnosis')).not.toContainText(/Total lines|History spans|Ignore revisions/)
+  await page.locator('.fault').first().click()
+  await expect(page.locator('#drill-title')).toHaveText('2021-01 major shift (+1,000 lines)')
+  await page.keyboard.press('Escape')
+  await page.locator('.language').click()
+  await page.locator('.layer').click()
+  await expect(page.locator('#drill-title')).toHaveText('2020 年留存代码详情')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.info dt')).toHaveText(['提交数', '文件数', '当前代码行数'])
+  await expect(page.locator('.fault-key')).toContainText('点击虚线查原因')
+  const jump = page.getByRole('button', { name: /最大单次变动/ })
+  await expect(jump).toContainText('+1,000 行')
+  await jump.hover()
+  await jump.click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer).toContainText('变动类型')
+  await expect(drawer.locator('h2')).toHaveText('2021-01 大幅变动（+1,000 行）')
+  const range = await drawer.locator('h2').innerText()
+  await page.keyboard.press('Escape')
+  await expect(jump).toBeFocused()
+  await page.locator('.fault').click()
+  await expect(drawer.locator('h2')).toHaveText(range)
 })

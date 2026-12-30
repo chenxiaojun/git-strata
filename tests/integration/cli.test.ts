@@ -24,7 +24,7 @@ test.each(['-h', '--help', '-v', '--version'])('%s 在空目录中退出 0，且
     expect(stderr).toBe('')
     if (flag === '-h' || flag === '--help') {
       expect(stdout).toContain('Usage: git-strata [path] [options]')
-      for (const option of ['-h, --help', '-v, --version', '--branch', '--slices', '--exclude',
+      for (const option of ['-h, --help', '-v, --version', '--branch', '--pick-branch', '--slices', '--exclude',
         '--respect-ignore-revs', '--no-cache', '--no-open', '--port', '--out', '--json', '-f, --force'])
         expect(stdout).toContain(option)
       expect(stdout).toContain('default: HEAD')
@@ -40,6 +40,33 @@ function fails(args: string[], message: string, nodeArgs?: string[]) {
     code: 1, stdout: '', stderr: expect.stringContaining(message)
   })
 }
+
+test('交互分支与显式分支互斥，包括显式 HEAD', async () => {
+  await fails(['--pick-branch', '--branch', 'main'], '--pick-branch 与 --branch 不能同时使用')
+  await fails(['--branch=HEAD', '--pick-branch'], '--pick-branch 与 --branch 不能同时使用')
+})
+
+test('无 TTY 时立即退出并提示显式指定分支', async () => {
+  await fails(['--pick-branch'], '--branch <name>')
+  await fails(['--pick-branch', '--json'], 'TTY')
+})
+
+test('默认不等待输入，提示实际分析分支，JSON 不混入分支提示', async () => {
+  await withRepo([{ files: { a: 'main' } }, { branch: 'side', from: 1, files: { a: 'side' } }], async path => {
+    for (const name of ['main', 'side']) {
+      const args = name === 'main' ? [] : ['--branch', name]
+      const target = join(path, name + '.html')
+      const { stdout, stderr } = await cli([path, ...args, '--out', target, '--no-cache'])
+      expect(stdout.trim()).toBe('已导出 ' + target)
+      expect(stderr.split('\n').filter(s => s.startsWith('Branch:'))).toEqual([
+        'Branch: ' + name + ' (use --branch <name> or --pick-branch to switch)'
+      ])
+    }
+    const { stdout, stderr } = await cli([path, '--json', '--no-cache'])
+    expect(JSON.parse(stdout).repository.branch).toBe('main')
+    expect(stderr).not.toContain('Branch:')
+  })
+})
 
 test('目录和分支错误明确指出原因并退出 1', async () => {
   await fails([tmpdir()], '不是 Git')

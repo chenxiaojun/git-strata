@@ -1,5 +1,9 @@
 import type { Snapshot } from '../../shared/schema'
 
+export function lineTick(lines: number) {
+  return lines < 1000 ? String(lines) : lines / 1000 + 'k'
+}
+
 export function verticalScale(max: number, height: number) {
   const target = Math.max(1, max / 5)
   const unit = 10 ** Math.floor(Math.log10(target))
@@ -7,7 +11,7 @@ export function verticalScale(max: number, height: number) {
   const count = Math.max(1, Math.ceil(max / step))
   const ceiling = count * step
   const y = (value: number) => height * (1 - value / ceiling)
-  const ticks = Array.from({ length: count + 1 }, (_, i) => ({ value: i * step / 1000, y: y(i * step) }))
+  const ticks = Array.from({ length: count + 1 }, (_, i) => ({ value: i * step, y: y(i * step) }))
   return { y, ticks }
 }
 

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { args, help } from './args.js'
+import { pickBranch } from './pick-branch.js'
 import { progress } from './progress.js'
 import { analyze } from '../core/analyzer.js'
 
@@ -18,7 +19,12 @@ export async function run(argv: string[], bench = false) {
   const stop = () => controller.abort()
   process.once('SIGINT', stop)
   try {
-    const result = await analyze({ ...options, signal: controller.signal, progress: bench ? undefined : progress })
+    if (options.pickBranch) options.branch = await pickBranch(options.path, controller.signal)
+    const result = await analyze({
+      ...options, signal: controller.signal, progress: bench ? undefined : progress,
+      onBranch: bench || options.json ? undefined : name =>
+        console.error(`Branch: ${name} (use --branch <name> or --pick-branch to switch)`)
+    })
     if (!bench && process.stderr.isTTY) process.stderr.write('\n')
     const { excluded, analysis } = result.report
     if (!bench && excluded.length) {

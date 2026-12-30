@@ -25,6 +25,7 @@ export interface Options {
   exclude?: string[]
   respectIgnoreRevs?: boolean
   signal?: AbortSignal
+  onBranch?: (name: string) => void
   progress?: (slice: number, slices: number, done: number, files: number) => void
 }
 
@@ -38,6 +39,7 @@ export async function analyze(options: Options) {
   const exclude = exclusions(patterns)
   const git = new Git(options.path, signal)
   const { info, boundary } = await repository(git, options.branch)
+  options.onBranch?.(info.branch)
   const { headSha } = info
   const metrics = {
     cacheHit: false, blameCalls: 0, reusedFiles: 0, gitCalls: 0, peakGit: 0,

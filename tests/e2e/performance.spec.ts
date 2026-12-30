@@ -40,7 +40,7 @@ test('10K 路径 × 36 片：离线解析、排除、恢复、二次导出性能
   }, { selector, index })
   for (let i = 0; i < 33; i++) {
     for (const [name, group] of [['file',1],['directory',0]] as const) {
-      await page.locator('.metrics button').first().click()
+      await page.locator('.current-lines').click()
       await expect(page.getByRole('dialog')).toBeVisible()
       const ms = await clickTimed(`.drawer section:nth-of-type(${group+1}) .exclude-action`, name === 'directory' ? 1 : 0)
       await expect(page.locator('.exclusions')).toBeVisible()
@@ -71,7 +71,7 @@ test('10K 路径 × 36 片：离线解析、排除、恢复、二次导出性能
     values.sort((a,b) => a-b)
     return [key, { count: values.length, p50: values[Math.ceil(values.length*.5)-1], p95: values[Math.ceil(values.length*.95)-1], max: values.at(-1) }]
   }))
-  await page.locator('.metrics button').first().click()
+  await page.locator('.current-lines').click()
   const cdp = await context.newCDPSession(page)
   await cdp.send('Profiler.enable')
   await cdp.send('Profiler.start')

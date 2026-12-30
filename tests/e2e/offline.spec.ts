@@ -20,7 +20,7 @@ test('离线切换主题和语言，连续两次下载并重开干净的 HTML', 
     await (await download).saveAs(file)
     await page.goto(pathToFileURL(file).href)
     await expect(page.locator('.sheet[data-theme="dark"]')).toHaveCount(1)
-    await expect(page.locator('h2').first()).toContainText('岩层剖面')
+    await expect(page.locator('h2').first()).toContainText('代码演变')
     await expect(page.locator('.drawer, .crosshair, .sample')).toHaveCount(0)
     await expect(page.locator('#strata-data')).toHaveCount(1)
     await expect(page.locator('.layer')).toHaveCount(1)

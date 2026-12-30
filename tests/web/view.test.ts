@@ -1,10 +1,13 @@
 import { expect, test } from 'vitest'
-import { cutoff, command, windowReport } from '../../src/web/chart/view'
+import { command, windowReport } from '../../src/web/chart/view'
 import { normal } from '../fixtures/report'
-test('UTC 日历年回退夹住闰日并包含边界', () => {
-  expect(cutoff(Date.UTC(2024,1,29)/1000,1)).toBe(Date.UTC(2023,1,28)/1000)
-  const r = windowReport(normal, '1')
-  expect(r.snapshots.every(s => s.effectiveTime >= cutoff(normal.snapshots.at(-1)!.effectiveTime,1))).toBe(true)
+test('索引范围包含两端，保留归因编号，按末端更新文件和行数', () => {
+  const r = windowReport(normal, [5,15])
+  expect(r.snapshots).toEqual(normal.snapshots.slice(5,16))
+  expect(r.summary.totalLines).toBe(normal.snapshots[15].totalLines)
+  expect(r.summary.fileCount).toBe(normal.snapshots[15].fileCount)
+  expect(r.faults.map(f => f.interval)).toEqual(normal.faults.filter(f => f.interval >= 5 && f.interval < 15).map(f => f.interval))
+  expect(windowReport(normal, [0, normal.snapshots.length-1])).toBe(normal)
 })
 test('命令保留请求参数并引用 shell 元字符', () => {
   const r = { ...normal, repository: { ...normal.repository, branch: "a'b" } }

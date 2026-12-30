@@ -1,6 +1,6 @@
 import type { StrataReport } from './schema.js'
 
-export type Preferences = { dark: boolean; chinese: boolean; exclusions?: string[]; window?: 'all' | '3' | '1'; percent?: boolean; frame?: number }
+export type Preferences = { dark: boolean; chinese: boolean; exclusions?: string[]; range?: [number, number]; percent?: boolean }
 export type EmbeddedReport = StrataReport & { preferences?: Preferences }
 
 // JSON 脚本节点仍按 HTML 原始文本解析，不能让用户数据产生标签。

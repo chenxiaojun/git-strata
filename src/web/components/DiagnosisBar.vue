@@ -14,34 +14,30 @@ const jumpDate = computed(() => {
   return jump ? new Date(props.report.snapshots[jump.index+1].effectiveTime*1000).toISOString().slice(0,7) : ''
 })
 const signed = (n: number) => (n >= 0 ? '+' : '') + number(n)
-const summary = computed(() => {
-  const { report, diagnosis: d, chinese, t } = props
-  if (groups.value.length) {
-    const peak = Math.max(...groups.value.map(g => g.peak))
-    return chinese ? `默认已过滤缓存异常峰值 ${number(peak)} 行；当前存量 ${number(d.total)} 行。`
-      : `Default-filtered cache anomalies peaked at ${number(peak)} lines; ${number(d.total)} live lines remain.`
-  }
-  if (d.jump) return chinese
-    ? `采样历史覆盖 ${report.snapshots.length} 个切片；点击指标查看存量结构与区间变化。`
-    : `History spans ${report.snapshots.length} snapshots; inspect the metrics for composition and interval changes.`
-  return report.snapshots.length ? `${t.total}：${number(d.total)} ${t.lineUnit}` : (chinese ? '仓库中暂无提交。' : 'No commits in this repository.')
-})
+const ignored = computed(() => props.original.analysis.ignoreRevs.count)
 const cacheSources = (intervals: number[]) => intervals.map(interval => ({
   interval, attribution: props.original.attribution.find(a => a.scope === 'cache' && a.interval === interval)
 }))
 </script>
 <template>
   <section class="diagnosis">
-    <p>{{ report.repository.shallow ? (chinese ? '可见历史 · ' : 'Visible history · ') : '' }}{{ summary }}</p>
     <div class="metrics">
-      <button :disabled="!report.snapshots.length" @click="$emit('metric','total')">{{ t.total }} · {{ report.snapshots.length ? number(diagnosis.total) : '—' }}</button>
-      <button :disabled="diagnosis.early === null" @click="$emit('metric','early')">{{ t.earlyYears }}{{ diagnosis.first === undefined ? '' : ' (' + diagnosis.first + '–' + (diagnosis.first+1) + ')' }} · {{ diagnosis.early === null ? '—' : (diagnosis.early*100).toFixed(1)+'%' }}</button>
-      <button :disabled="!diagnosis.jump" @click="$emit('jump')">{{ t.largestJump }}{{ jumpDate ? ' ('+jumpDate+')' : '' }} · {{ diagnosis.jump ? signed(diagnosis.jump.delta)+' '+t.lineUnit : '—' }}</button>
-      <button :disabled="diagnosis.age === null" @click="$emit('metric','age')">{{ t.medianAge }} · {{ diagnosis.age === null ? '—' : number(diagnosis.age)+' '+t.ageUnit }}</button>
+      <button :disabled="diagnosis.early === null" :title="t.earlyHint" @click="$emit('metric','early')">
+        <span>{{ t.earlyYears }}<template v-if="diagnosis.first !== undefined"> · {{ diagnosis.first }}–{{ diagnosis.first + 1 }}</template></span>
+        <b>{{ diagnosis.early === null ? '—' : (diagnosis.early*100).toFixed(1)+'%' }}</b>
+      </button>
+      <button :disabled="!diagnosis.jump" :title="t.jumpHint" @click="$emit('jump')">
+        <span>{{ t.largestJump }}<template v-if="jumpDate"> · {{ jumpDate }}</template></span>
+        <b>{{ diagnosis.jump ? signed(diagnosis.jump.delta)+' '+t.lineUnit : '—' }}</b>
+      </button>
+      <button :disabled="diagnosis.age === null" :title="t.ageHint" @click="$emit('metric','age')">
+        <span>{{ t.medianAge }}</span>
+        <b>{{ diagnosis.age === null ? '—' : number(diagnosis.age)+' '+(!chinese && diagnosis.age === 1 ? 'year' : t.ageUnit) }}</b>
+      </button>
     </div>
     <p v-if="diagnosis.future">{{ chinese ? '存在未来写入年份，年龄下限为 0' : 'Future author years present; age floored at 0' }}</p>
     <details v-if="groups.length" class="filtered-noise">
-      <summary>{{ chinese ? '查看默认已过滤异常' : 'View anomalies already filtered by default' }}</summary>
+      <summary>{{ t.filtered }}</summary>
       <article v-for="g in groups" :key="g.reason+g.paths.join(',')" class="noise-group">
         <strong>{{ t[g.reason] }}</strong> · {{ t.peak }} {{ number(g.peak) }} {{ t.lineUnit }} · {{ number(g.slices.length) }} {{ t.occurrences }}
         <p>{{ date(g.slices[0]) }} → {{ date(g.slices.at(-1)!) }}</p>
@@ -60,6 +56,6 @@ const cacheSources = (intervals: number[]) => intervals.map(interval => ({
         <small v-else>{{ t.noSources }}</small>
       </article>
     </details>
-    <small>{{ t.ignoreLabel }}{{ chinese ? '：' : ': ' }}{{ !original.analysis.ignoreRevs.requested ? t.ignoreDefault : (original.analysis.ignoreRevs.count ? t.ignoreApplied : t.ignorePending) + ' · ' + number(original.analysis.ignoreRevs.count) }}</small>
+    <small v-if="ignored > 0">{{ t.ignored(ignored) }}</small>
   </section>
 </template>

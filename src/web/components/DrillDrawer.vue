@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import type { StrataReport } from '../../shared/schema'
 import type { Selection } from '../chart/geometry'
-import { exclusions } from '../../shared/exclusions'
+import { month } from '../chart/view'
+import { exclusions, pathPattern } from '../../shared/exclusions'
 import { rank } from '../../shared/projection'
 import AttributionStatus from './AttributionStatus.vue'
 import PathLabel from './PathLabel.vue'
@@ -57,11 +58,15 @@ const detail = computed(() => {
     const detected = report.faults.some(f => f.from === s.from && f.to === s.to)
     const p = report.analysis.policy
     const percent = (value: number) => value.toLocaleString(t.locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
-    const range = [s.from, s.to].map(id => date(report.snapshots.find(v => v.sha === id)!.timestamp))
+    const range = [date(a.effectiveTime), date(b.effectiveTime)]
+    const delta = (item.delta > 0 ? '+' : '') + number(item.delta)
+    const label = month(b.effectiveTime) + ' ' + (detected ? t.shift : t.interval)
+    const amount = delta + ' ' + t.lineUnit
     return {
-      title: range.join(' → '), commits: item.commits, ranking: item,
+      title: t.locale === 'zh-CN' ? label + '（' + amount + '）' : label + ' (' + amount + ')',
+      subtitle: range.join(' → '), commits: item.commits, ranking: item,
       rows: [[t.before, number(item.before)], [t.after, number(item.after)],
-        [t.delta, (item.delta > 0 ? '+' : '') + number(item.delta)], [t.fault, item.rate === null ? '—' : percent(item.rate)],
+        [t.delta, delta], [t.fault, item.rate === null ? '—' : percent(item.delta < 0 ? -item.rate : item.rate)],
         [t.faultType, detected ? t[item.kind] : (t.locale === 'zh-CN' ? '普通区间' : 'Ordinary interval')], [t.days, number(item.days, 1)], [t.base, number(item.base)],
         ...(!detected ? [] : item.kind === 'change' ? [
           [t.minimum, '≥ ' + number(item.floor)],
@@ -76,20 +81,21 @@ const detail = computed(() => {
     const files = new Map<string, number>(), ids = new Set<string>()
     const years = s.years ?? report.cohorts
     for (const y of years) for (const sha of snap.drilldown[y]?.commits ?? []) ids.add(sha)
+    const excluded = exclusions(props.patterns ?? [])
+    const selectedIndex = (props.fullReport ?? report).snapshots.findIndex(v => v.sha === snap.sha)
     report.events.forEach((events, id) => {
-      if (exclusions(props.patterns ?? [])(report.paths[id])) return
-      const selectedIndex = (props.fullReport ?? report).snapshots.findIndex(v => v.sha === snap.sha)
+      if (excluded(report.paths[id])) return
       const stateId = events.filter(([i]) => i <= selectedIndex).at(-1)?.[1]
       if (stateId === undefined || stateId === null) return
       const lines = years.reduce((n,y) => n + (report.states[stateId].lines[y] ?? 0),0)
       if (lines) files.set(report.paths[id], lines)
     })
-    return { title: s.years ? s.years.join(' + ') : t.total, commits: [...ids], ranking: rank(files),
+    return { title: s.years ? t.earlyYears + ' · ' + s.years.join('–') : s.distribution ? t.cohorts : t.lines, commits: [...ids], ranking: rank(files),
       rows: s.distribution ? Object.entries(snap.cohortLines).map(([y,n]) => [y, number(n)]) : [[t.date, date(snap.timestamp)], [t.lines, number([...files.values()].reduce((a,b) => a+b,0))]] }
   }
   const item = snap.drilldown[s.year]
   return {
-    title: t.cohort + ' · ' + s.year, commits: item?.commits ?? [], ranking: item,
+    title: t.locale === 'zh-CN' ? s.year + ' ' + t.retained : t.retained + ' ' + s.year, commits: item?.commits ?? [], ranking: item,
     rows: [[t.date, date(snap.timestamp)], [t.lines, number(snap.cohortLines[s.year] ?? 0)]]
   }
 })
@@ -103,16 +109,33 @@ const faultIndex = computed(() => props.selection.kind === 'fault' ? props.repor
 const originalInterval = computed(() => (props.fullReport ?? props.report).snapshots.findIndex(s => props.selection.kind === 'fault' && s.sha === props.selection.from))
 const attribution = computed(() => props.selection.kind === 'fault' ? props.report.attribution.find(a => a.interval === originalInterval.value && a.scope !== 'cache') : undefined)
 const faultGroup = computed(() => props.report.faultGroups.find(g => g.members.includes(originalInterval.value)))
-const rankings = computed(() => {
-  const r = detail.value.ranking
-  return r ? [{ label: props.t.directories, entries: r.directories }, { label: props.t.fileList, entries: r.files }] : []
-})
+// 保留已排除行的位置，同时允许新的 Top 10 条目补位。
+type Row = { path: string; lines: number; pattern: string; parent: boolean; hidden: boolean }
+const rankings = shallowRef<{ label: string; directory: boolean; entries: Row[] }[]>([])
+watch([() => props.selection, detail], ([selection, value], [previous]) => {
+  const patterns = props.patterns ?? []
+  const prior = selection === previous ? rankings.value : []
+  if (!value.ranking && !prior.length) return
+  rankings.value = (['directories', 'files'] as const).map((key, i) => {
+    const directory = key === 'directories'
+    const entries = (value.ranking?.[key] ?? []).map(entry => ({
+      ...entry, pattern: pathPattern(entry.path, directory), parent: false, hidden: false
+    }))
+    for (const [index, row] of (prior[i]?.entries ?? []).entries()) {
+      // 网页生成的目录规则都以 /** 结尾，* 仅匹配根层文件。
+      const parent = patterns.some(p => p !== row.pattern && (p === '*' ? !directory && !row.path.includes('/')
+        : p.endsWith('/**') && row.pattern.startsWith(p.slice(0, -2))))
+      if (parent || patterns.includes(row.pattern)) entries.splice(index, 0, { ...row, parent, hidden: true })
+    }
+    return { label: directory ? props.t.directories : props.t.fileList, directory, entries }
+  })
+}, { immediate: true })
 </script>
 
 <template>
   <dialog ref="drawer" class="drawer" aria-labelledby="drill-title" @cancel.prevent="$emit('close')" @click.self="$emit('close')">
     <div class="drawer-head">
-      <strong>{{ t.drill }}<small>{{ t.locale === 'zh-CN' ? '追查路径与提交' : 'Inspect paths and commits' }}</small></strong>
+      <h2 id="drill-title" :title="detail.title">{{ detail.title }}</h2>
       <button :aria-label="t.close" @click="$emit('close')">×</button>
     </div>
     <article class="drawer-body">
@@ -122,8 +145,7 @@ const rankings = computed(() => {
         <button :disabled="faultIndex >= report.snapshots.length-2" @click="$emit('navigate', { kind: 'fault', from: report.snapshots[faultIndex+1].sha, to: report.snapshots[faultIndex+2].sha })">{{ t.locale === 'zh-CN' ? '下一条' : 'Next' }} →</button>
       </nav>
       <p v-if="faultGroup && faultGroup.members.length > 1">{{ t.locale === 'zh-CN' ? '组内共' : 'Grouped intervals' }} {{ faultGroup.members.length }} · {{ t.locale === 'zh-CN' ? '标记已折叠，使用上一条/下一条逐区间查看' : 'Markers collapsed; navigate to inspect each interval' }}</p>
-      <div v-if="patterns?.length" class="undo-bar"><button v-for="p in patterns" :key="p" @click="$emit('restore', p)">{{ t.undo }} {{ p }}</button></div>
-      <h2 id="drill-title">{{ detail.title }}</h2>
+      <p v-if="detail.subtitle">{{ detail.subtitle }}</p>
       <div class="readings">
         <div v-for="[key, value] in detail.rows" :key="key"><span>{{ key }}</span><b>{{ value }}</b></div>
       </div>
@@ -131,15 +153,23 @@ const rankings = computed(() => {
         <h3>{{ group.label }} · Top 10</h3>
         <p class="rank-heading">{{ selection.kind === 'fault' ? t.net : t.lineCount }}</p>
         <p v-if="!group.entries.length">{{ t.none }}</p>
-        <div v-for="entry in group.entries.slice(0, 10)" :key="entry.path" class="rank">
-          <div class="rank-path"><PathLabel :path="entry.path"/><small v-if="entry.path === '.'">{{ t.locale === 'zh-CN' ? '仅根层文件' : 'Root files only' }}</small></div><button class="exclude-action" @click="$emit('exclude', entry.path, group.label === t.directories)">{{ t.excludeAction }}</button><b>{{ number(entry.lines) }}</b>
+        <div v-for="entry in group.entries" :key="entry.path" class="rank" :class="{ excluded: entry.hidden }">
+          <div class="rank-path">
+            <PathLabel :path="entry.path"/>
+            <small v-if="entry.path === '.'">{{ t.locale === 'zh-CN' ? '仅根层文件' : 'Root files only' }}</small>
+            <small v-if="entry.parent">{{ t.covered }}</small>
+          </div>
+          <button v-if="entry.hidden" class="exclude-action" :disabled="entry.parent"
+            @click="$emit('restore', entry.pattern)">{{ t.restore }}</button>
+          <button v-else class="exclude-action" @click="$emit('exclude', entry.path, group.directory)">{{ t.excludeAction }}</button>
+          <b>{{ number(entry.lines) }}</b>
         </div>
         <p v-if="group.label === t.directories" class="nested-hint">{{ t.nestedHint }}</p>
       </section>
       <AttributionStatus v-if="selection.kind === 'fault'" :attribution="attribution" :t="t"/>
       <template v-if="attribution && attribution.status !== 'invalidated'">
         <h3>{{ t.locale === 'zh-CN' ? '主线触发点' : 'Mainline trigger' }}</h3><p>{{ attribution.trigger?.sha.slice(0,8) ?? '—' }}</p>
-        <h3>{{ t.locale === 'zh-CN' ? '非 Merge 候选 Top 5' : 'Non-merge candidates Top 5' }}</h3><p v-for="c in attribution.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ c.net }}</p>
+        <h3>{{ t.locale === 'zh-CN' ? '可能相关的提交（不含合并）' : 'Likely related commits (excluding merges)' }}</h3><p v-for="c in attribution.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ c.net }}</p>
       </template>
       <h3>{{ t.related }} · {{ number(commits.length) }}</h3>
       <div class="commit-controls">
@@ -153,6 +183,7 @@ const rankings = computed(() => {
         <p>{{ commit.subject }}</p>
       </div>
     </article>
+    <slot/>
   </dialog>
 </template>
 
@@ -173,10 +204,13 @@ const rankings = computed(() => {
 .drawer-head, .readings div { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .drawer-head {
   flex-shrink: 0; margin-inline: 26px; background: var(--paper); padding-block: 14px;
-  border-bottom: 2px solid; text-transform: uppercase; letter-spacing: .1em; font: 13px var(--mono);
+  border-bottom: 2px solid;
 }
 .drawer-head button { font-size: 24px; width: 38px; }
-h2 { font: 25px/1.3 Georgia, serif; margin: 24px 0 18px; }
+h2 { display: block; font-size: 18px; max-height: 20vh; overflow: auto; }
+.excluded .rank-path, .excluded > b { color: var(--muted); }
+.excluded .path-label, .excluded > b { text-decoration: line-through; }
+.excluded button { color: var(--accent); }
 h3 { margin: 26px 0 10px; font-size: 15px; }
 .readings div, .rank, .commit { border-bottom: 1px solid var(--rule); padding: 9px 0; }
 b, code, time { font: 13px var(--mono); }
@@ -188,10 +222,7 @@ time, .readings span { color: var(--muted); }
 .rank-path { min-width: 0; }
 .rank-path small { display: block; }
 .rank > b { text-align: right; font-variant-numeric: tabular-nums; }
-.exclude-action, .undo-bar button { border: 1px solid var(--rule); padding: 4px 8px; border-radius: 3px; }
-.exclude-action { white-space: nowrap; flex-shrink: 0; }
-.undo-bar { display: grid; gap: 8px; padding-top: 12px; }
-.undo-bar button { justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
+.exclude-action { border: 1px solid var(--rule); padding: 4px 8px; border-radius: 3px; white-space: nowrap; flex-shrink: 0; }
 .nested-hint { margin-top: 10px; color: var(--muted); font-size: 12px; }
 .commit-controls { padding: 10px 0 14px; border-bottom: 1px solid var(--rule); }
 @media (max-width: 400px) { .rank { grid-template-columns: minmax(0,1fr) 80px 8ch; gap: 5px; } }

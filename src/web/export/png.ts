@@ -33,6 +33,7 @@ export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Lab
   const copy = standalone(svg)
   // 只压缩剖面高度，刻度文字围绕各自的基线反向缩放。
   for (const label of copy.querySelectorAll('text')) {
+    if (label.classList.contains('year-label')) continue
     const y = Number(label.getAttribute('y'))
     label.setAttribute('transform', `translate(0 ${y}) scale(1 ${height / graphHeight}) translate(0 ${-y})`)
   }
@@ -56,8 +57,8 @@ export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Lab
     ctx.fillText(report.repository.name + ' · ' + report.repository.branch, 16, 32, width - 32)
     ctx.font = '13px monospace'
     const meta = [t.section, t.lines + ' ' + report.summary.totalLines.toLocaleString(t.locale),
-      t.commits + ' ' + report.summary.commitCount.toLocaleString(t.locale), svg.dataset.mode ?? 'KLOC',
-      'Ignore revisions: ' + (report.analysis.ignoreRevs.requested ? (report.analysis.ignoreRevs.count ? 'applied ' : 'requested ') : 'default ') + report.analysis.ignoreRevs.count]
+      t.commits + ' ' + report.summary.commitCount.toLocaleString(t.locale), svg.dataset.mode ?? t.lineCount]
+    if (report.analysis.ignoreRevs.count > 0) meta.push(t.ignored(report.analysis.ignoreRevs.count))
     ctx.fillText(meta.join('  /  '), 16, 57, width - 32)
     ctx.fillText(t.cohorts, 16, posterHeight - footer + 12)
     years.forEach((year, i) => {

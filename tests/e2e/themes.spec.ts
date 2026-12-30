@@ -17,7 +17,7 @@ test('默认英文浅色，主题与语言可独立切换并恢复', async ({ of
   await page.getByRole('button', { name: '切换至浅色主题' }).click()
   await expect(sheet).toHaveCSS('background-color', 'rgb(246, 243, 236)')
   await page.getByRole('button', { name: '切换至英文' }).click()
-  await expect(page.locator('.section-title')).toContainText('Stratigraphic section')
+  await expect(page.locator('.section-title')).toContainText('Code history')
 })
 
 test.describe('窄屏单提交报告', () => {

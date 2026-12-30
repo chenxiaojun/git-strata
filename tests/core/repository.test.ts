@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { analyze } from '../../src/core/analyzer.js'
 import { tmpdir } from 'node:os'
 import { expect, test } from 'vitest'
-import { Git } from '../../src/core/git/runner.js'
-import { repository } from '../../src/core/git/repository.js'
+import { Git, fixtureGit } from '../../src/core/git/runner.js'
+import { branches, repository } from '../../src/core/git/repository.js'
 import { args } from '../../src/cli/args.js'
 import { withRepo } from '../fixtures/repository.js'
 
@@ -47,5 +47,21 @@ test('浅历史边界触发提示，分析不修改临时仓库中的对象与�
     expect(report.summary).toMatchObject({ commitCount: 1, totalLines: 1 })
     expect(await readFile(join(path, 'a'), 'utf8')).toBe('uncommitted\nmore')
     expect(await state()).toEqual(before)
+  })
+})
+
+test('当前分支排首位，远端别名略过，同名本地与远端分支分别可解析', async () => {
+  await withRepo([{ files: { a: 'a' } }, { branch: 'alpha', from: 1, files: { a: 'b' } }], async path => {
+    const git = new Git(path)
+    await fixtureGit(path, ['update-ref', 'refs/remotes/origin/main', 'main'])
+    await fixtureGit(path, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'])
+    await fixtureGit(path, ['update-ref', 'refs/heads/origin/main', 'alpha'])
+    await fixtureGit(path, ['update-ref', 'refs/remotes/origin/side', 'alpha'])
+    expect(await branches(git)).toEqual(['main', 'alpha', 'origin/main', 'refs/remotes/origin/main', 'origin/side'])
+    const sha = async (branch: string) => (await repository(git, branch)).info.headSha
+    expect(await sha('origin/main')).toBe(await sha('alpha'))
+    expect(await sha('refs/remotes/origin/main')).toBe(await sha('main'))
+    expect(await sha('origin/side')).toBe(await sha('alpha'))
+    expect(await git.text('symbolic-ref', 'HEAD')).toBe('refs/heads/main')
   })
 })

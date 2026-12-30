@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { nearest, timeline, verticalScale } from '../../src/web/chart/scale'
+import { lineTick, nearest, timeline, verticalScale } from '../../src/web/chart/scale'
 import { normal, longSpan, single } from '../fixtures/report'
 
 test('真实时间距离决定横坐标，准星吸附到最近切片，等距时取后者', () => {
@@ -20,12 +20,17 @@ test.each([184, 340, 1050])('窄屏与长时间跨度的年份标签不重叠 %i
   }
 })
 
-test.each([0,1,10,33,1600,54000,1190800])('KLOC 比例尺覆盖全部存活行 %i', max => {
+test.each([0,1,10,33,1600,54000,1190800])('行数比例尺覆盖全部行 %i', max => {
   const { ticks, y } = verticalScale(max, 400)
   expect(ticks[0].value).toBe(0)
-  expect(ticks.at(-1)!.value * 1000).toBeGreaterThanOrEqual(max)
+  expect(ticks.at(-1)!.value).toBeGreaterThanOrEqual(max)
   expect(y(max)).toBeGreaterThanOrEqual(0)
   expect(y(0)).toBe(400)
+})
+
+test('小于千行保留整数，千行以上使用 k 并保留有效小数', () => {
+  expect([0,200,500,999,1000,1250,2000,200000,600000].map(lineTick))
+    .toEqual(['0','200','500','999','1k','1.25k','2k','200k','600k'])
 })
 
 test('同一秒内多个版本按提交顺序展开，不相互覆盖', () => {

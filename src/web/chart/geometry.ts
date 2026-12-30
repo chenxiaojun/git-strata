@@ -5,7 +5,7 @@ export function geometry(snapshots: Snapshot[], cohorts: number[], width: number
   const { ticks: years, positions } = timeline(snapshots, width)
   const scale = verticalScale(Math.max(0, ...snapshots.map(s => s.totalLines)), height)
   const y = percent ? (n: number) => height * (1 - n / 100) : scale.y
-  const levels = percent ? [0,20,40,60,80,100].map(value => ({ value, y: y(value) })) : scale.ticks
+  const levels = percent ? [0,25,50,75,100].map(value => ({ value, y: y(value) })) : scale.ticks
   const totals = snapshots.map(() => 0)
   // 单一时点画成居中的窄柱，不虚构历史跨度。
   const column = positions.length > 0 && positions[0] === positions.at(-1)
@@ -21,7 +21,14 @@ export function geometry(snapshots: Snapshot[], cohorts: number[], width: number
     lower = upper
     return { year, points, d: points.length ? 'M' + points.join('L') + 'Z' : '' }
   })
-  return { years, levels, positions, layers, y }
+  // 末端色带互不交叠，高度至少 16px 时中点间距也至少为 16px。
+  const labels = layers.flatMap(({ year, points }) => {
+    if (!points.length) return []
+    const mid = points.length / 2
+    const top = points[mid - 1][1], bottom = points[mid][1]
+    return bottom - top >= 16 - 1e-8 ? [{ year, y: (top + bottom) / 2 }] : []
+  })
+  return { years, levels, positions, layers, labels, y }
 }
 
 export type Selection =

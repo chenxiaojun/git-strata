@@ -4,7 +4,7 @@ import type { Revision } from '../fixtures/repository.js'
 const cases: [string, Revision[], string, string][] = [
   ['空仓库', [], 'No commits in this repository.', '仓库中暂无提交。'],
   ['全部过滤', [{ files: { 'vendor/lib.js': 'lib', 'test.map': 'map' } }],
-    'No surviving lines in the sampled history.', '采样历史中没有存活代码行。']
+    'No lines to show for this selection.', '当前范围内没有可显示的代码行。']
 ]
 for (const [name, history, english, chinese] of cases) {
   test.describe(name, () => {
