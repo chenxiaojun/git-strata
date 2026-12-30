@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.4 — 2026-12-30
+
+- Pair the Lines and Percentage views with adaptive vertical ticks. Remove duplicate header metrics, simplify terminology, add interaction hints and hide the default ignore notice when no rules apply. / 纵轴改为对称的「行数 / 占比」两种模式，刻度自适应。精简顶部重复指标，简化术语，补充交互引导，默认忽略规则未生效时隐藏提示。
+- Replace playback controls with a dual-handle time range slider below the chart and label years directly on the color bands at the right edge. / 移除演进播放控件，新增底部双滑块时间范围选择器，在右侧色带上直接标注年份。
+- Keep excluded items dimmed in the drawer for in-place restoration. Show persistent exclusion tags and a copy-command button at the top, with a five-second undo bar at the bottom. / 抽屉内已排除项原地置灰，可直接恢复。顶部常驻已排除标签条，支持复制命令，底部提供 5 秒撤销浮条。
+- Add an interactive CLI branch picker via `--pick-branch` and hints for switching branches. / 新增 CLI `--pick-branch` 交互式分支选择与分支切换提示。
+
 ## v0.2.3 — 2026-12-30
 
 - Separate the drawer header from the scrolling body to prevent text overlap. / 抽屉头部与正文滚动容器分离，修复滚动时正文与头部重叠的问题。
