@@ -1,3 +1,4 @@
+import { remoteTemplate } from '../core/git/remote.js'
 import { parseArgs } from 'node:util'
 
 export const help = `Usage: git-strata [path] [options]
@@ -9,6 +10,8 @@ Options:
   -h, --help               Show this help and exit.
   -v, --version            Show the package version and exit.
   --branch <name>          Local or remote-tracking branch (default: HEAD).
+  --remote-url <url>       Override origin with a repository Web URL or commit
+                           template (e.g. https://host/group/repo/-/commit/{sha}).
   --pick-branch            Choose a branch by number in a terminal (TTY only).
                            Cannot be combined with --branch.
   --slices <count>         Positive number of time slices (default: 36).
@@ -49,6 +52,7 @@ export function args(argv: string[]) {
       'respect-ignore-revs': { type: 'boolean' },
       json: { type: 'boolean' },
       slices: { type: 'string', default: '36' },
+      'remote-url': { type: 'string' },
       branch: { type: 'string' },
       'pick-branch': { type: 'boolean' },
       'no-cache': { type: 'boolean' },
@@ -65,8 +69,11 @@ export function args(argv: string[]) {
   const port = informational || values.port === undefined ? undefined : positive(values.port, 'port')
   if (port && port > 65535) throw new Error('端口超出范围')
   if (!informational && values.force && !values.out) throw new Error('--force 需要与 --out 一起使用')
+  const remote = values['remote-url']
+  const remoteUrl = remote === undefined ? undefined : remoteTemplate(remote)
+  if (!informational && remote !== undefined && !remoteUrl) throw new Error('--remote-url 需要有效的 HTTP(S) 或 SSH 仓库地址')
   return {
-    help: !!values.help, version: !!values.version,
+    remoteUrl, help: !!values.help, version: !!values.version,
     path: positionals[0] ?? '.', branch: values.branch ?? 'HEAD', pickBranch: !!values['pick-branch'],
     slices: informational ? 36 : positive(values.slices, 'slices'),
     include: values.include ?? [], exclude: values.exclude ?? [], respectIgnoreRevs: !!values['respect-ignore-revs'],

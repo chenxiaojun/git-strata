@@ -1,4 +1,5 @@
-import { injectReport, type EmbeddedReport, type Preferences } from '../../shared/html'
+import { shareHtml, type ShareOptions } from './share'
+import type { EmbeddedReport, Preferences } from '../../shared/html'
 import type { StrataReport } from '../../shared/schema'
 
 export function bootstrap() {
@@ -17,7 +18,7 @@ export function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 
-export function exportHtml(shell: string, report: StrataReport, preferences: Preferences) {
-  const html = injectReport(shell, report, preferences)
+export function exportHtml(shell: string, report: StrataReport, preferences: Preferences, options: ShareOptions) {
+  const html = shareHtml(shell, report, preferences, options)
   download(new Blob([html], { type: 'text/html;charset=utf-8' }), 'git-strata.html')
 }

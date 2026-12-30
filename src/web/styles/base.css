@@ -13,7 +13,7 @@ header { border-bottom: 1px solid var(--rule); }
 .tools, .wordmark, button, .repository, .branch, dl, .info, .section-title, h2, .fault-key, .legend, .legend span {
   display: flex; align-items: center;
 }
-.tools { min-height: 72px; gap: 20px; }
+.tools { flex-wrap: wrap; min-height: 72px; gap: 20px; }
 .wordmark { font: bold 22px var(--mono); letter-spacing: -1px; gap: 11px; }
 .sample, dt, .legend strong, .section-mark {
   font: 600 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase;
@@ -94,7 +94,7 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
 @media (max-width: 800px) {
   .tools { flex-wrap: wrap; padding-block: 10px; gap: 10px; }
   .exports { order: 2; width: 100%; }
-  .exports button { flex: 1; }
+  .exports button { flex: 1; padding: 0 4px; }
   .language { margin-left: auto; }
 }
 nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

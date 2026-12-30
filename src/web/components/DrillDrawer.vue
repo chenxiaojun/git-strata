@@ -8,6 +8,7 @@ import { adjust, groupOf } from '../../shared/dimensions'
 import { groupLabel } from '../chart/groups'
 import { rank } from '../../shared/projection'
 import AttributionStatus from './AttributionStatus.vue'
+import CopyButton from './CopyButton.vue'
 import PathLabel from './PathLabel.vue'
 import type { Labels } from '../i18n/en'
 
@@ -130,6 +131,10 @@ const detail = computed(() => {
     rows: [[t.date, date(snap.timestamp)], [t.lines, number(snap.cohortLines[s.year] ?? 0)]]
   }
 })
+function commitUrl(sha: string) {
+  const template = props.report.repository.remoteUrl
+  if (template && /^https?:\/\//i.test(template)) return template.replace('{sha}', sha)
+}
 const commits = computed(() => [...new Set(detail.value.commits)].sort((a,b) => b-a).map(id => props.report.commits[id]))
 const mergeCount = computed(() => commits.value.filter(c => c.merge).length)
 const eligibleCommits = computed(() => includeMerges.value ? commits.value : commits.value.filter(c => !c.merge))
@@ -212,9 +217,9 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
       </div>
       <p v-if="!eligibleCommits.length">{{ t.none }}</p>
       <div v-for="commit in shownCommits" :key="commit.sha" class="commit">
-        <code :title="commit.sha">{{ commit.sha.slice(0, 8) }}</code>
-        <time>{{ date(commit.committedAt) }}</time>
-        <p>{{ commit.subject }}</p>
+        <code :title="commit.sha"><a v-if="commitUrl(commit.sha)" :href="commitUrl(commit.sha)" target="_blank" rel="noopener noreferrer">{{ commit.sha.slice(0, 8) }}</a><template v-else>{{ commit.sha.slice(0, 8) }}</template></code>{{ ' ' }}<time>{{ date(commit.committedAt) }}</time>
+        <CopyButton :t="t" :label="t.copyShow" :text="() => 'git show ' + commit.sha"/>
+        <p v-if="commit.subject">{{ commit.subject }}</p>
       </div>
       <button v-if="remaining" class="more" @click="limit += 100">{{ t.more(number(remaining)) }}</button>
     </article>
@@ -250,7 +255,9 @@ h3 { margin: 26px 0 10px; font-size: 15px; }
 .readings div, .rank, .commit { border-bottom: 1px solid var(--rule); padding: 9px 0; }
 b, code, time { font: 13px var(--mono); }
 b { white-space: nowrap; font-weight: bold; }
-.commit code { color: var(--accent); margin-right: 14px; }
+.commit code { color: var(--accent); padding: 2px 8px; border: 1px solid var(--rule); border-radius: 99px; }
+.commit a { color: inherit; text-underline-offset: 2px; }
+.commit button { display: inline-flex; margin-left: 8px; color: var(--muted); font-size: 12px; min-height: 26px; }
 time, .readings span { color: var(--muted); }
 .commit p { margin-top: 5px; }
 .rank { display: grid; grid-template-columns: minmax(0,1fr) 80px 9ch; gap: 8px; align-items: center; }

@@ -122,7 +122,11 @@ export interface Attribution {
 
 export interface StrataReport extends PathHistory {
   schemaVersion: number
-  repository: { name: string; branch: string; headSha: string | null; shallow: boolean }
+  sanitized?: boolean
+  // 主线触及记录包含创建和删除，修改排名则沿用热点的重命名继承口径。
+  touches?: { path: string; commits: number[] }[]
+  modifications?: { path: string; commits: number[] }[]
+  repository: { remoteUrl?: string; name: string; branch: string; headSha: string | null; shallow: boolean }
   analysis: {
     slices: number
     include: string[]

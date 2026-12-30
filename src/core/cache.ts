@@ -27,6 +27,7 @@ export function cache(root: string, sha: string, slices: number, boundary: strin
         const data = JSON.parse(await readFile(file, 'utf8'))
         if (Object.entries(metadata).some(([k, v]) => data[k] !== v)) return
         if (data.checksum !== digest(JSON.stringify(data.report))) return
+        if (!Array.isArray(data.report.modifications)) return
         if (data.report.schemaVersion !== schemaVersion || data.report.repository.headSha !== sha) return
         return data.report
       } catch { return }

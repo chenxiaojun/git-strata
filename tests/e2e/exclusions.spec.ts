@@ -52,6 +52,8 @@ test('全排空导出重开仍可恢复且唯一 JSON 节点', async ({ page, of
   for (let n = 0; n < 2; n++) {
     const event = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Export HTML' }).click()
+    await page.getByRole('checkbox', { name: /Remove excluded/ }).uncheck()
+    await page.locator('.download').click()
     const target = info.outputPath('excluded-' + n + '.html')
     await (await event).saveAs(target)
     await page.goto(pathToFileURL(target).href)

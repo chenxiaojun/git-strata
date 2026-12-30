@@ -55,7 +55,8 @@ for (const dimension of ['year', 'directory', 'language']) test(dimension + ' 10
       if (i >= 3) samples.restore.push(restore)
     }
     const download = page.waitForEvent('download')
-    const ms = await clickTimed('.html')
+    await page.locator('.html').click()
+    const ms = await clickTimed('.download')
     const file = await download
     if (i >= 3) samples.export.push(ms)
     if (i === 32) {

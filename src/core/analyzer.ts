@@ -87,6 +87,11 @@ export async function analyze(options: Options) {
   const refs = new Map(commits.map((c,i) => [c.sha, i]))
   const scoped = include.length ? new Set<number>() : undefined
   const known = new Map<string, BlobInfo>()
+  const touches = new Map<string, number[]>()
+  function touch(path: string, ref: number) {
+    if (!touches.has(path)) touches.set(path, [])
+    touches.get(path)!.push(ref)
+  }
   const edits = new Map<string, number[]>()
   const recorder = new PathRecorder(base, commits)
   const excluded = new Excluded()
@@ -170,12 +175,16 @@ export async function analyze(options: Options) {
     // --root 的首条 raw diff 从空树开始，--slices 1 也完整累积到末片。
     for await (const { id, files } of changes(git, headSha)) {
       if (id !== main[index]?.sha) throw new Error('主线历史与变更记录不一致')
+      const ref = refs.get(id)!
       let relevant = !scoped
       for (const change of files) {
         const { path, oldPath, mode, blob } = change
         const previous = oldPath ?? path
-        if (!relevant && inScope(previous) && category(previous, change.oldMode, exclude) === 'included')
+        const wasIncluded = inScope(previous) && category(previous, change.oldMode, exclude) === 'included'
+        if (wasIncluded) {
           relevant = true
+          touch(previous, ref)
+        }
         if (oldPath && inScope(oldPath)) {
           touched.set(oldPath, '')
           excluded.set(oldPath, 'other')
@@ -183,7 +192,10 @@ export async function analyze(options: Options) {
         }
         if (!inScope(path)) continue
         const kind = category(path, mode, exclude)
-        if (kind === 'included') relevant = true
+        if (kind === 'included') {
+          relevant = true
+          if (!wasIncluded || oldPath) touch(path, ref)
+        }
         excluded.set(path, kind, blob)
         if (kind === 'included') pending.push({ id, change: oldPath && !inScope(oldPath)
           ? { ...change, oldPath: undefined, status: 'A' } : change })
@@ -192,7 +204,6 @@ export async function analyze(options: Options) {
         if (pending.length >= 1024) await flushEdits()
       }
       if (relevant) {
-        const ref = refs.get(id)!
         interval.push(ref)
         scoped?.add(ref)
       }
@@ -202,6 +213,9 @@ export async function analyze(options: Options) {
   })
   if (index !== main.length) throw new Error('主线历史未完整解析')
   base.hotspots = hotspots(edits)
+  const sampled = new Set(base.paths)
+  base.touches = [...touches].filter(([path]) => sampled.has(path) || edits.has(path)).map(([path, commits]) => ({ path, commits }))
+  base.modifications = [...edits].filter(([, ids]) => ids.length).map(([path, commits]) => ({ path, commits }))
   // 保留主线采样锚点。旁支和跨目录改名的真实写入来源仍需保留。
   if (scoped) {
     base.summary.commitCount = scoped.size
@@ -211,6 +225,8 @@ export async function analyze(options: Options) {
     const indices = new Map(ordered.map((id, index) => [id, index]))
     const remap = (id: number) => indices.get(id)!
     for (const state of base.states) state.origins = state.origins.map(remap)
+    for (const entry of base.touches) entry.commits = entry.commits.map(remap)
+    for (const entry of base.modifications) entry.commits = entry.commits.map(remap)
     for (const hotspot of base.hotspots) hotspot.commits = hotspot.commits.map(remap)
     base.intervals = base.intervals.map(ids => ids.map(remap))
   }

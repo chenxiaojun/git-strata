@@ -3,6 +3,8 @@ import { computed, ref, shallowRef, nextTick, watch, onUnmounted, watchEffect } 
 import type { StrataReport } from '../shared/schema'
 import type { Selection } from './chart/geometry'
 import type { Preferences } from '../shared/html'
+import { markdownSummary } from './export/summary'
+import type { ShareOptions } from './export/share'
 import { exportHtml } from './export/html'
 import { exportPng } from './export/png'
 import TimeRange from './components/TimeRange.vue'
@@ -74,10 +76,11 @@ function select(selection: Selection) {
   selected.value = selection
   emit('select', selection)
 }
-async function save(format: 'html' | 'png') {
+const summaryText = () => markdownSummary(projected.value, patterns.value, range.value, t.value)
+async function save(format: 'html' | 'png', options?: ShareOptions) {
   failed.value = false
   try {
-    if (format === 'html') exportHtml(props.shell!, original.value, { dark: dark.value, chinese: chinese.value, exclusions: patterns.value, range: range.value, percent: percent.value, dimension: dimension.value })
+    if (format === 'html') exportHtml(props.shell!, original.value, { dark: dark.value, chinese: chinese.value, exclusions: patterns.value, range: range.value, percent: percent.value, dimension: dimension.value }, options!)
     else await exportPng(sheet.value!.querySelector('svg.plot')!, report.value, t.value, groups.value)
   } catch (error) {
     failed.value = true
@@ -95,7 +98,8 @@ const stats = computed(() => [
 <template>
   <div ref="sheet" class="sheet" :data-theme="dark ? 'dark' : 'light'">
     <Toolbar v-model:dark="dark" v-model:chinese="chinese" :t="t" :sample="!!sample"
-      :png="report.snapshots.some(s => s.totalLines > 0)" :html="!!shell" @save="save"/>
+      :summary="summaryText" :sanitized="original.sanitized" :remote="!!original.repository.remoteUrl"
+      :excluded="!!(patterns.length || original.analysis.exclude.length)" :png="report.snapshots.some(s => s.totalLines > 0)" :html="!!shell" @save="save"/>
     <main class="wrap">
       <p v-if="failed" role="alert" class="warning">{{ t.failure }}</p>
       <section class="info">

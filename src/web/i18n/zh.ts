@@ -1,6 +1,17 @@
 import type { Labels } from './en'
 
 export const zh: Labels = {
+  copyShow: '复制 git show',
+  copySummary: '复制摘要',
+  trim: '彻底剥离已排除路径数据（不可恢复）',
+  hideTitles: '隐藏提交标题',
+  hideRemote: '隐藏仓库远端地址',
+  sanitized: '已裁剪分享版',
+  download: '下载 HTML',
+  health: '仓库体检摘要',
+  insights: '健康洞察',
+  topDirectories: 'Top 目录',
+  topLanguages: 'Top 语言',
   attributionComplete: '分析完成',
   attributionPartial: '调查部分完成；候选结果可能不完整',
   attributionTimeout: '调查超时；候选结果可能不完整',

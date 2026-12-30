@@ -22,6 +22,7 @@ test('双柄可拖动、键盘限制两切片、离线重开保留范围并能�
   await expect(start).toHaveValue(String(first))
   const download = page.waitForEvent('download')
   await page.locator('.html').click()
+  await page.locator('.download').click()
   const file = info.outputPath('range.html')
   await (await download).saveAs(file)
   await page.goto(pathToFileURL(file).href)
