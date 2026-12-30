@@ -105,17 +105,17 @@ const attribution = computed(() => props.selection.kind === 'fault' ? props.repo
 const faultGroup = computed(() => props.report.faultGroups.find(g => g.members.includes(originalInterval.value)))
 const rankings = computed(() => {
   const r = detail.value.ranking
-  return r ? [{ label: props.t.directories, entries: r.directories }, { label: props.t.files, entries: r.files }] : []
+  return r ? [{ label: props.t.directories, entries: r.directories }, { label: props.t.fileList, entries: r.files }] : []
 })
 </script>
 
 <template>
   <dialog ref="drawer" class="drawer" aria-labelledby="drill-title" @cancel.prevent="$emit('close')" @click.self="$emit('close')">
-    <article>
-      <div class="drawer-head">
-        <strong>{{ t.drill }}<small>{{ t.locale === 'zh-CN' ? '追查路径与提交' : 'Inspect paths and commits' }}</small></strong>
-        <button :aria-label="t.close" @click="$emit('close')">×</button>
-      </div>
+    <div class="drawer-head">
+      <strong>{{ t.drill }}<small>{{ t.locale === 'zh-CN' ? '追查路径与提交' : 'Inspect paths and commits' }}</small></strong>
+      <button :aria-label="t.close" @click="$emit('close')">×</button>
+    </div>
+    <article class="drawer-body">
       <nav v-if="faultIndex >= 0">
         <button :disabled="faultIndex === 0" @click="$emit('navigate', { kind: 'fault', from: report.snapshots[faultIndex-1].sha, to: report.snapshots[faultIndex].sha })">← {{ t.locale === 'zh-CN' ? '上一条' : 'Previous' }}</button>
         <span>{{ t.locale === 'zh-CN' ? '第' : 'Interval' }} {{ faultIndex + 1 }} / {{ report.snapshots.length - 1 }}</span>
@@ -159,19 +159,20 @@ const rankings = computed(() => {
 <style scoped>
 .drawer {
   position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0;
-  height: 100dvh; max-height: none; width: min(560px, 100%); max-width: none;
-  background: var(--paper); color: var(--ink); overscroll-behavior: contain;
+  height: 100vh; height: 100dvh; max-height: none; width: min(560px, 100%); max-width: none;
+  background: var(--paper); color: var(--ink); overflow: hidden;
   border-left: 1px solid var(--ink); overflow-wrap: anywhere;
 }
+.drawer[open] { display: flex; flex-direction: column; }
 .drawer::backdrop { background: #14141266; }
 @media (prefers-reduced-motion: no-preference) {
   .drawer[open] { animation: slide .2s ease-out; }
   @keyframes slide { from { transform: translateX(100%); } }
 }
-article { padding: 0 26px 30px; min-height: 100%; }
+.drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 26px 30px; }
 .drawer-head, .readings div { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .drawer-head {
-  position: sticky; top: 0; background: var(--paper); padding-block: 14px;
+  flex-shrink: 0; margin-inline: 26px; background: var(--paper); padding-block: 14px;
   border-bottom: 2px solid; text-transform: uppercase; letter-spacing: .1em; font: 13px var(--mono);
 }
 .drawer-head button { font-size: 24px; width: 38px; }

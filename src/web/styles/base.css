@@ -1,7 +1,7 @@
 * { box-sizing: border-box; }
 body, h1, h2, p, dl, dd { margin: 0; }
 .sheet {
-  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
   min-height: 100vh;
   background: var(--paper);
   color: var(--ink);
@@ -102,8 +102,6 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
 .exclusions { padding: 12px 0; }
 .exclusions button { overflow-wrap: anywhere; max-width: 100%; }
 textarea { width: 100%; min-height: 100px; }
-.rank { flex-wrap: wrap; }
-.rank code { flex: 1 1 100px; }
 select { max-width: 100%; }
 .rank-heading { text-align: right; color: var(--muted); font: 12px var(--mono); }
 .fault-events { padding: 12px 0; }

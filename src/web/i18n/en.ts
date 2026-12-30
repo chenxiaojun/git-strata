@@ -57,7 +57,7 @@ export const en = {
   date: 'Snapshot', cohort: 'Cohort', fault: 'Net change', unit: 'KLOC',
   hint: 'Hover to inspect a snapshot', total: 'Total lines', threshold: 'Threshold',
   drill: 'Core sample', close: 'Close', hotspots: 'Rework hotspots', changes: 'Modifications',
-  top: 'Top', minimum: 'Minimum', cutoff: 'Cutoff', directories: 'Directories',
+  top: 'Top', minimum: 'Minimum', cutoff: 'Cutoff', fileList: 'Files', directories: 'Directories',
   related: 'Related commits', none: 'No entries', before: 'Before', after: 'After',
   faultType: 'Fault type',
   change: 'Significant change', bulk_import: 'Bulk import', bulk_removal: 'Bulk removal',

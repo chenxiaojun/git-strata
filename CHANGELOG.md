@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.3 — 2026-12-30
+
+- Separate the drawer header from the scrolling body to prevent text overlap. / 抽屉头部与正文滚动容器分离，修复滚动时正文与头部重叠的问题。
+- Rework PathLabel to remove duplicate paths on hover, keep collapsed paths on one line and expand only truncated paths in place on click. / 重写 PathLabel，去除悬停时的重复路径，默认单行省略，仅实际截断的路径可点击原地展开。
+- Prioritize Latin monospace fonts to improve spacing around file extension dots. / 优先使用英文等宽字体，改善文件扩展名中句点周围的间距。
+- Correct the Chinese file ranking heading in the drawer. / 将抽屉中文标题“文件数 · Top 10”修正为“文件 · Top 10”。
+
 ## v0.2.2 — 2026-12-30
 
 - Keep the English drawer's Exclude buttons on one line in aligned fixed columns; widen the desktop drawer to 560px while preserving overflow-free layout at 375px. / EN 抽屉 Exclude 按钮单行固定列对齐，桌面抽屉加宽至 560px，375px 无横向溢出。

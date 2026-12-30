@@ -59,7 +59,7 @@ export const zh: Labels = {
   date: '切片日期', cohort: '写入年份', fault: '净变动率', unit: '千行 KLOC',
   hint: '悬停查看切片读数', total: '总行数', threshold: '阈值',
   drill: '岩芯钻探', close: '关闭', hotspots: '高频返工热点', changes: '修改次数',
-  top: '前', minimum: '最低次数', cutoff: '分界值', directories: '目录',
+  top: '前', minimum: '最低次数', cutoff: '分界值', fileList: '文件', directories: '目录',
   related: '关联提交', none: '暂无记录', before: '变化前', after: '变化后',
   faultType: '断层类型',
   change: '显著净变化', bulk_import: '大规模引入', bulk_removal: '大规模移除',

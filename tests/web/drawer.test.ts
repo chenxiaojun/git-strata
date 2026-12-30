@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest'
 import { createApp, nextTick } from 'vue'
+import PathLabel from '../../src/web/components/PathLabel.vue'
 import DrillDrawer from '../../src/web/components/DrillDrawer.vue'
 import { normal } from '../fixtures/report'
 import { en } from '../../src/web/i18n/en'
@@ -41,7 +42,12 @@ test('目录提示仅随目录列表显示，中文表头与提交控件顺序�
     app.mount(root)
     try {
       expect(root.textContent!.includes(zh.nestedHint)).toBe(kind === 'layer')
-      if (kind === 'layer') expect(root.querySelector('.rank-heading')!.textContent).toBe('行数')
+      if (kind === 'layer') {
+        expect(root.querySelector('.rank-heading')!.textContent).toBe('行数')
+        expect([...root.querySelectorAll('section h3')].map(el => el.textContent)).toEqual(['目录 · Top 10', '文件 · Top 10'])
+        expect(zh.files).toBe('文件数')
+        expect(root.querySelector('.drawer-head + .drawer-body .nested-hint')).toBeTruthy()
+      }
       expect(root.textContent).not.toMatch(/\bNet\b|\bLines\b/)
       expect(root.querySelector('.commit-controls')!.previousElementSibling!.textContent).toContain(zh.related)
     } finally { app.unmount() }
@@ -110,4 +116,26 @@ test('区间数字按整数行数与最多一位天数显示，断层类型标�
       expect(readings.has(t.faults)).toBe(false)
     } finally { app.unmount() }
   }
+})
+
+test.each([
+  ['src/libs/dateUtil.js', 'src/libs/', 'dateUtil.js'],
+  ['src/views/components/', 'src/views/', 'components/'],
+  ['src/', '', 'src/'],
+  ['root-file.vue', '', 'root-file.vue']
+])('路径 %s 保留末段，未截断时点击不展开', async (path, prefix, tail) => {
+  const root = document.createElement('div')
+  const app = createApp(PathLabel, { path })
+  app.mount(root)
+  try {
+    const label = root.querySelector('code')!
+    expect(label.title).toBe(path)
+    expect(label.querySelector('span')?.textContent ?? '').toBe(prefix)
+    expect(label.querySelector('b')!.textContent).toBe(tail)
+    expect(label.hasAttribute('tabindex')).toBe(false)
+    label.click()
+    await nextTick()
+    expect(label.textContent).toBe(path)
+    expect(label.classList.contains('short')).toBe(true)
+  } finally { app.unmount() }
 })

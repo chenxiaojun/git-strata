@@ -29,7 +29,7 @@ test('离线切换纵轴与时间窗', async ({ page, offlineUrl }) => {
   await expect(page.locator('.plot')).toBeVisible()
 })
 
-test('375px 断层热区、键盘入口与长路径不横向溢出', async ({ page, offlineUrl }) => {
+test('375px 断层热区、键盘入口与短目录不横向溢出', async ({ page, offlineUrl }) => {
   expect(offlineUrl).toMatch(/^file:/)
   await page.setViewportSize({ width: 375, height: 812 })
   const hit = page.locator('.fault').first()
@@ -41,7 +41,9 @@ test('375px 断层热区、键盘入口与长路径不横向溢出', async ({ pa
   await expect(page.getByRole('dialog')).toBeVisible()
   const path = page.locator('.path-label').first()
   await path.click()
-  await expect(path.locator('.full')).toBeVisible()
+  await expect(path).toHaveText('lib')
+  await expect(path).not.toHaveAttribute('role', 'button')
+  await expect(path).toHaveClass(/short/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.keyboard.press('Escape')
   await page.locator('.fault-events summary').click()
