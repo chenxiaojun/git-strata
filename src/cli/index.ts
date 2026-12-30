@@ -3,7 +3,9 @@ import { render, saveHtml } from '../server/template.js'
 import { openBrowser, serve } from '../server/index.js'
 
 async function main() {
-  const { report, options } = await run(process.argv.slice(2))
+  const result = await run(process.argv.slice(2))
+  if (!result) return
+  const { report, options } = result
   if (options.json) return console.log(JSON.stringify(report))
   const html = await render(report)
   if (options.out !== undefined) {

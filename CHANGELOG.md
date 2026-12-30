@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1 — 2026-12-30
+
+- Add `-h` / `--help` with all CLI options, defaults and common examples. / 新增 `-h` / `--help`，列出全部 CLI 选项、默认值与常用示例。
+- Add `-v` / `--version`, reading the current version from `package.json`. Help and version commands exit successfully outside Git repositories without analysis, cache writes or report generation. / 新增 `-v` / `--version`，从 `package.json` 读取当前版本；帮助与版本命令可在非 Git 目录正常退出，不触发分析、缓存写入或报告生成。
+
 ## v0.2.0 — 2026-12-30
 
 - Show complete, partial, timed-out, skipped, missing and invalidated source coverage at both drilldown entrances, with bilingual limits, progress and retained candidates. / 两处钻探入口呈现双语归因覆盖、预算限制、进度与保留候选。

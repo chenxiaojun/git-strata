@@ -1,11 +1,39 @@
 import { tmpdir } from 'node:os'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { serve } from '../../src/server/index.js'
 import { project } from '../../src/shared/projection.js'
 import { pathPattern } from '../../src/shared/exclusions.js'
 import { cli, jsonReport } from '../fixtures/cli.js'
 import { withRepo } from '../fixtures/repository.js'
+
+test.each(['-h', '--help', '-v', '--version'])('%s 在空目录中退出 0，且不分析、不写文件或缓存', async flag => {
+  const path = await mkdtemp(join(tmpdir(), 'git-strata-test-'))
+  const { version } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
+  try {
+    // 只允许读取：任何 Git 子进程、导出或缓存写入都会使测试失败。
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [
+      '--experimental-permission', '--allow-fs-read=*', '--disable-warning=ExperimentalWarning',
+      fileURLToPath(new URL('../../dist/cli/index.js', import.meta.url)),
+      flag, '--json', '--out', 'report.html'
+    ], { cwd: path, timeout: 8000 })
+    expect(stderr).toBe('')
+    if (flag === '-h' || flag === '--help') {
+      expect(stdout).toContain('Usage: git-strata [path] [options]')
+      for (const option of ['-h, --help', '-v, --version', '--branch', '--slices', '--exclude',
+        '--respect-ignore-revs', '--no-cache', '--no-open', '--port', '--out', '--json', '-f, --force'])
+        expect(stdout).toContain(option)
+      expect(stdout).toContain('default: HEAD')
+      expect(stdout).toContain('default: 36')
+      expect(stdout).toContain('Examples:')
+    } else expect(stdout).toBe(version + '\n')
+    expect(await readdir(path)).toEqual([])
+  } finally { await rm(path, { recursive: true, force: true }) }
+})
 
 function fails(args: string[], message: string, nodeArgs?: string[]) {
   return expect(cli([...args, '--no-open', '--no-cache'], nodeArgs)).rejects.toMatchObject({

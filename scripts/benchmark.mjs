@@ -23,7 +23,9 @@ async function measure(params) {
   let sampledPeakMiB = 0
   const poll = () => { sampledPeakMiB = Math.max(sampledPeakMiB, sampleRss()) }
   const timer = process.platform === 'linux' ? setInterval(poll, 10) : undefined
-  const { report, metrics } = await run(params, true).finally(() => clearInterval(timer))
+  const result = await run(params, true).finally(() => clearInterval(timer))
+  if (!result) return
+  const { report, metrics } = result
   if (timer) poll()
   const serializationStart = performance.now()
   const json = JSON.stringify(report)

@@ -1,5 +1,32 @@
 import { parseArgs } from 'node:util'
 
+export const help = `Usage: git-strata [path] [options]
+
+Analyze committed Git history. Repository path defaults to the current directory.
+By default, serve a local preview and open it in your browser.
+
+Options:
+  -h, --help               Show this help and exit.
+  -v, --version            Show the package version and exit.
+  --branch <name>          Branch to analyze (default: HEAD).
+  --slices <count>         Positive number of time slices (default: 36).
+  --exclude <glob>         Exclude relative paths; repeatable (default: none).
+  --respect-ignore-revs    Apply committed lists from local blame.ignoreRevsFile
+                           configuration (default: disabled).
+  --no-cache              Disable cache reads and writes (default: cache enabled).
+  --no-open               Do not open the browser (default: open browser).
+  --port <port>           Preview port, 1–65535 (default: a free port).
+  --out <file.html>       Export offline HTML instead of serving (default: none).
+  --json                  Print only report JSON to stdout and exit before HTML
+                           generation (default: disabled; takes priority over --out).
+  -f, --force              Overwrite an existing --out file (default: refuse).
+
+Examples:
+  git-strata . --branch main --slices 24
+  git-strata /path/to/repo --exclude 'generated/**' --out report.html
+  git-strata . --json --no-cache
+`
+
 function positive(value: string, flag: string) {
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(+value) || +value < 1)
     throw new Error(`--${flag} 需要正整数`)
@@ -10,6 +37,8 @@ export function args(argv: string[]) {
   const { positionals, values } = parseArgs({
     args: argv, allowPositionals: true,
     options: {
+      help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean', short: 'v' },
       exclude: { type: 'string', multiple: true },
       'respect-ignore-revs': { type: 'boolean' },
       json: { type: 'boolean' },
@@ -22,12 +51,14 @@ export function args(argv: string[]) {
       force: { type: 'boolean', short: 'f' }
     }
   })
-  if (positionals.length > 1) throw new Error('仅支持一个仓库路径')
-  const port = values.port === undefined ? undefined : positive(values.port, 'port')
+  const informational = values.help || values.version
+  if (!informational && positionals.length > 1) throw new Error('仅支持一个仓库路径')
+  const port = informational || values.port === undefined ? undefined : positive(values.port, 'port')
   if (port && port > 65535) throw new Error('端口超出范围')
-  if (values.force && !values.out) throw new Error('--force 需要与 --out 一起使用')
+  if (!informational && values.force && !values.out) throw new Error('--force 需要与 --out 一起使用')
   return {
-    path: positionals[0] ?? '.', branch: values.branch, slices: positive(values.slices, 'slices'),
+    help: !!values.help, version: !!values.version,
+    path: positionals[0] ?? '.', branch: values.branch, slices: informational ? 36 : positive(values.slices, 'slices'),
     exclude: values.exclude ?? [], respectIgnoreRevs: !!values['respect-ignore-revs'],
     json: values.json, cache: !values['no-cache'], out: values.out, force: !!values.force, port, open: !values['no-open']
   }

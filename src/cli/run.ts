@@ -1,9 +1,19 @@
-import { args } from './args.js'
+import { readFile } from 'node:fs/promises'
+import { args, help } from './args.js'
 import { progress } from './progress.js'
 import { analyze } from '../core/analyzer.js'
 
 export async function run(argv: string[], bench = false) {
   const options = args(argv)
+  if (options.help) {
+    process.stdout.write(help)
+    return
+  }
+  if (options.version) {
+    const { version } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
+    console.log(version)
+    return
+  }
   const controller = new AbortController()
   const stop = () => controller.abort()
   process.once('SIGINT', stop)
