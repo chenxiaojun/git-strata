@@ -13,15 +13,25 @@ const markers = computed(() => {
   return visible.map((fault, i) => {
     const x = xs[i]
     const gap = Math.min(x - (xs[i-1] ?? -Infinity), (xs[i+1] ?? Infinity) - x)
-    return { fault, x, hit: Math.min(14, gap) }
+    return { fault, x, hit: Math.max(24, Math.min(28, gap)) }
   })
 })
+function choose(event: MouseEvent, fallback: Fault) {
+  const target = event.currentTarget as SVGGElement
+  const svg = target.ownerSVGElement
+  const matrix = (target.parentElement as unknown as SVGGElement)?.getScreenCTM?.()
+  if (!svg || !matrix) return emit('select', fallback)
+  const inverse = matrix.inverse()
+  const x = inverse.a * event.clientX + inverse.c * event.clientY + inverse.e
+  const closest = markers.value.reduce((best, m) => Math.abs(m.x-x) < Math.abs(best.x-x) ? m : best)
+  emit('select', closest.fault)
+}
 const percent = (fault: Fault) => fault.rate === null ? '—' : (fault.delta > 0 ? '+' : '−') + (fault.rate * 100).toFixed(1) + '%'
 </script>
 
 <template>
-  <g v-for="{ fault, x, hit } in markers" :key="fault.to" class="fault" :transform="`translate(${x} 0)`"
-    :style="{ color: faultColor(fault.delta) }" @click="emit('select', fault)">
+  <g v-for="{ fault, x, hit } in markers" :key="fault.to" class="fault" tabindex="0" role="button" @keydown.enter.prevent="emit('select', fault)" @keydown.space.prevent="emit('select', fault)" :transform="`translate(${x} 0)`"
+    :style="{ color: faultColor(fault.delta) }" @click="choose($event, fault)">
     <title>{{ t.fault }} {{ percent(fault) }} · {{ t[fault.kind] }}</title>
     <path :d="`M0 0V${height}`" stroke="transparent" :stroke-width="hit"/>
     <path :d="`M0 0V${height}`" stroke="var(--paper)" stroke-width="3" opacity=".8"/>

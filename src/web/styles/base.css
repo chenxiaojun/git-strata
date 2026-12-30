@@ -96,3 +96,30 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
   .exports button { flex: 1; }
   .language { margin-left: auto; }
 }
+.view-tools, .metrics, .exclusions, nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.diagnosis { padding: 18px 0; }
+.metrics button { flex: 1 1 180px; border: 1px solid var(--rule); padding: 12px; }
+.exclusions { padding: 12px 0; }
+.exclusions button { overflow-wrap: anywhere; max-width: 100%; }
+textarea { width: 100%; min-height: 100px; }
+.rank { flex-wrap: wrap; }
+.rank code { flex: 1 1 100px; }
+select { max-width: 100%; }
+.rank-heading { text-align: right; color: var(--muted); font: 12px var(--mono); }
+.fault-events { padding: 12px 0; }
+.fault-events button { width: 100%; justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--rule); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+.section-title h2 { flex-wrap: wrap; }
+.section-title small, .drawer-head small { display: block; font: normal 11px/1.4 system-ui; color: var(--muted); letter-spacing: normal; text-transform: none; }
+.axis-toggle { display: flex; border: 1px solid var(--ink); }
+.axis-toggle button { padding: 0 14px; }
+.axis-toggle button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.playback-button { border: 1px solid var(--ink); padding: 0 14px; }
+button:disabled { opacity: .5; cursor: default; }
+.fault-events button { display: grid; grid-template-columns: 11ch minmax(100px, 16em) 10ch 20px; width: fit-content; max-width: 100%; gap: 12px; text-align: left; padding: 8px; }
+.fault-events button:hover { background: var(--grid); }
+.fault-events button b { text-align: right; font-variant-numeric: tabular-nums; }
+.noise-group { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.noise-group p { overflow-wrap: anywhere; }
+.filtered-noise > summary, .source-details > summary { cursor: pointer; color: var(--accent); padding: 8px; border: 1px solid var(--rule); }
+@media (max-width: 450px) { .fault-events button { width: 100%; grid-template-columns: 10ch minmax(0,1fr) 8ch 12px; gap: 6px; font-size: 11px; } }

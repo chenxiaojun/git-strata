@@ -12,7 +12,7 @@ const rows = computed(() => {
     timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric'
   })
   const values = [[t.date, date], [t.total, snapshot.totalLines.toLocaleString(t.locale)]]
-  if (year !== undefined) values.push([String(year) + ' · ' + t.cohort, (snapshot.cohortLines[year] ?? 0).toLocaleString(t.locale)])
+  if (year !== undefined) values.push([String(year) + ' · ' + t.cohort, (snapshot.cohortLines[year] ?? 0).toLocaleString(t.locale) + ' · ' + (snapshot.totalLines ? (snapshot.cohortLines[year] ?? 0) / snapshot.totalLines * 100 : 0).toFixed(1) + '%'])
   return values
 })
 const boxHeight = computed(() => rows.value.length * 23 + 16)

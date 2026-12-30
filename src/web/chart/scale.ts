@@ -13,7 +13,7 @@ export function verticalScale(max: number, height: number) {
 
 export function timeline(snapshots: Snapshot[], width: number) {
   const times: number[] = []
-  for (const s of snapshots) times.push(Math.max(s.timestamp, times.at(-1) ?? -Infinity))
+  for (const s of snapshots) times.push(Math.max(s.effectiveTime, times.at(-1) ?? -Infinity))
   const start = times[0]
   const span = times.at(-1)! - start
   const x = (time: number) => span ? width * ((time - start) / span) : width / 2

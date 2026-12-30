@@ -3,7 +3,7 @@ import { nearest, timeline, verticalScale } from '../../src/web/chart/scale'
 import { normal, longSpan, single } from '../fixtures/report'
 
 test('真实时间距离决定横坐标，准星吸附到最近切片，等距时取后者', () => {
-  const times = [0, 1, 4].map(timestamp => ({ ...single.snapshots[0], timestamp }))
+  const times = [0, 1, 4].map(timestamp => ({ ...single.snapshots[0], timestamp, effectiveTime: timestamp }))
   const { positions } = timeline(times, 400)
   expect(positions).toEqual([0,100,400])
   expect([10,51,249,250,400].map(x => nearest(positions, x))).toEqual([0,1,1,2,2])

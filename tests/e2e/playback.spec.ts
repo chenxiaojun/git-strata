@@ -1,0 +1,26 @@
+import { test, expect } from './report.js'
+test('手动回放可暂停并结束', async ({ page, offlineUrl }) => {
+  expect(offlineUrl).toMatch(/^file:/)
+  await page.clock.install()
+  await page.getByRole('button', { name: '▶ Play evolution' }).click()
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await page.clock.runFor(600)
+  await page.getByRole('button', { name: 'End', exact: true }).click()
+  await expect(page.locator('.view-tools time')).toHaveCount(0)
+})
+
+test('减少动态效果延长逐帧停留，暂停后日期不推进', async ({ page, offlineUrl }) => {
+  expect(offlineUrl).toMatch(/^file:/)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await page.getByRole('button', { name: '▶ Play evolution' }).click()
+  const first = await page.locator('.view-tools time').textContent()
+  await page.clock.runFor(600)
+  await expect(page.locator('.view-tools time')).toHaveText(first!)
+  await page.clock.runFor(600)
+  await expect(page.locator('.view-tools time')).not.toHaveText(first!)
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  const paused = await page.locator('.view-tools time').textContent()
+  await page.clock.runFor(2400)
+  await expect(page.locator('.view-tools time')).toHaveText(paused!)
+})
