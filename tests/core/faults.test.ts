@@ -52,11 +52,11 @@ test('合组保留原始区间，组首尾不超过 14 天，反向和不连续�
 })
 
 test('前 5% 向上取整、阈值并列全部纳入、至少 5 次', () => {
-  const paths = new Map<string, string[]>()
+  const paths = new Map<string, number[]>()
   expect(hotspots(paths)).toEqual([])
-  for (let i = 0; i < 21; i++) paths.set(String(i), Array(i === 0 ? 8 : i < 3 ? 7 : 5).fill('sha'))
+  for (let i = 0; i < 21; i++) paths.set(String(i), Array(i === 0 ? 8 : i < 3 ? 7 : 5).fill(1))
   expect(hotspots(paths).map(h => [h.count, h.cutoff])).toEqual([[8,7], [7,7], [7,7]])
-  expect(hotspots(new Map([['a', Array(4).fill('sha')]]))).toEqual([])
+  expect(hotspots(new Map([['a', Array(4).fill(1)]]))).toEqual([])
 })
 
 test('文件与目录按绝对净变化取 Top 10，目录先抵消增减', () => {

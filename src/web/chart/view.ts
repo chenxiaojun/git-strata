@@ -20,6 +20,7 @@ export function month(seconds: number) {
 export function command(report: StrataReport, patterns: string[]) {
   const args = ['--branch=' + report.repository.branch, '--slices=' + report.analysis.slices,
     ...(report.analysis.ignoreRevs.requested ? ['--respect-ignore-revs'] : []),
+    ...report.analysis.include.map(p => '--include=' + p),
     ...[...report.analysis.exclude, ...patterns].map(p => '--exclude=' + p)]
   return { args, text: 'git-strata ' + args.map(a => "'" + a.replace(/'/g, "'\\''") + "'").join(' ') }
 }

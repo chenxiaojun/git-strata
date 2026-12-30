@@ -11,7 +11,9 @@ import type { Labels } from '../i18n/en'
 
 const props = defineProps<{ report: StrataReport; selection: Selection; t: Labels; patterns?: string[]; fullReport?: StrataReport }>()
 defineEmits<{ close: []; exclude: [path: string, directory: boolean]; restore: [pattern: string]; navigate: [selection: Selection] }>()
-const hideMerge = ref(true)
+const includeMerges = ref(false)
+const limit = ref(100)
+watch([() => props.selection, includeMerges], () => { limit.value = 100 })
 const drawer = ref<HTMLDialogElement>()
 onMounted(() => drawer.value!.showModal())
 const number = (n: number, maximumFractionDigits = 0) => n.toLocaleString(props.t.locale, { maximumFractionDigits })
@@ -25,7 +27,7 @@ function filesAt(sha: string) {
   const files = new Map<string, number>()
   report.events.forEach((events, id) => {
     if (excluded(report.paths[id])) return
-    const state = events.filter(([i]) => i <= index).at(-1)?.[1]
+    const state = events.findLast(([i]) => i <= index)?.[1]
     if (state !== null && state !== undefined) files.set(report.paths[id], Object.values(report.states[state].lines).reduce((a,b) => a+b,0))
   })
   return files
@@ -47,7 +49,7 @@ const detail = computed(() => {
     const deltas = new Map([...new Set([...beforeFiles.keys(), ...afterFiles.keys()])].map(path => [path, (afterFiles.get(path) ?? 0) - (beforeFiles.get(path) ?? 0)]))
     const original = props.fullReport ?? report
     const interval = original.snapshots.findIndex(v => v.sha === s.from)
-    const intervalCommits = (original.intervals[interval] ?? []).map(id => original.commits[id].sha)
+    const intervalCommits = original.intervals[interval] ?? []
     const item = report.faults.find(f => f.from === s.from && f.to === s.to) ?? {
       before: a.totalLines, after: b.totalLines, delta: b.totalLines-a.totalLines,
       rate: a.totalLines ? Math.abs(b.totalLines-a.totalLines)/a.totalLines : null,
@@ -69,7 +71,7 @@ const detail = computed(() => {
         [t.delta, delta], [t.fault, item.rate === null ? '—' : percent(item.delta < 0 ? -item.rate : item.rate)],
         [t.faultType, detected ? t[item.kind] : (t.locale === 'zh-CN' ? '普通区间' : 'Ordinary interval')], [t.days, number(item.days, 1)], [t.base, number(item.base)],
         ...(!detected ? [] : item.kind === 'change' ? [
-          [t.minimum, '≥ ' + number(item.floor)],
+          [t.minimumLines, '≥ ' + number(item.floor)],
           [t.rate30, percent(item.rate30) + ' / > ' + percent(item.threshold)],
           [t.lines30, number(item.lines30) + ' / ≥ ' + number(p.velocity)],
           [t.threshold, item.reasons.map(reason => t[reason]).join(' + ')]
@@ -78,14 +80,14 @@ const detail = computed(() => {
   }
   const snap = report.snapshots.find(v => v.sha === s.sha)!
   if (s.kind === 'summary') {
-    const files = new Map<string, number>(), ids = new Set<string>()
+    const files = new Map<string, number>(), ids = new Set<number>()
     const years = s.years ?? report.cohorts
-    for (const y of years) for (const sha of snap.drilldown[y]?.commits ?? []) ids.add(sha)
+    for (const y of years) for (const id of snap.drilldown[y]?.commits ?? []) ids.add(id)
     const excluded = exclusions(props.patterns ?? [])
     const selectedIndex = (props.fullReport ?? report).snapshots.findIndex(v => v.sha === snap.sha)
     report.events.forEach((events, id) => {
       if (excluded(report.paths[id])) return
-      const stateId = events.filter(([i]) => i <= selectedIndex).at(-1)?.[1]
+      const stateId = events.findLast(([i]) => i <= selectedIndex)?.[1]
       if (stateId === undefined || stateId === null) return
       const lines = years.reduce((n,y) => n + (report.states[stateId].lines[y] ?? 0),0)
       if (lines) files.set(report.paths[id], lines)
@@ -99,12 +101,11 @@ const detail = computed(() => {
     rows: [[t.date, date(snap.timestamp)], [t.lines, number(snap.cohortLines[s.year] ?? 0)]]
   }
 })
-const commits = computed(() => {
-  const ids = new Set(detail.value.commits)
-  return props.report.commits.filter(c => ids.has(c.sha)).reverse()
-})
-const eligibleCommits = computed(() => commits.value.filter(c => !hideMerge.value || !c.merge || c.sha === attribution.value?.trigger?.sha))
-const shownCommits = computed(() => eligibleCommits.value.slice(0, 100))
+const commits = computed(() => [...new Set(detail.value.commits)].sort((a,b) => b-a).map(id => props.report.commits[id]))
+const mergeCount = computed(() => commits.value.filter(c => c.merge).length)
+const eligibleCommits = computed(() => includeMerges.value ? commits.value : commits.value.filter(c => !c.merge))
+const shownCommits = computed(() => eligibleCommits.value.slice(0, limit.value))
+const remaining = computed(() => eligibleCommits.value.length - shownCommits.value.length)
 const faultIndex = computed(() => props.selection.kind === 'fault' ? props.report.snapshots.findIndex(s => s.sha === (props.selection as { from: string }).from) : -1)
 const originalInterval = computed(() => (props.fullReport ?? props.report).snapshots.findIndex(s => props.selection.kind === 'fault' && s.sha === props.selection.from))
 const attribution = computed(() => props.selection.kind === 'fault' ? props.report.attribution.find(a => a.interval === originalInterval.value && a.scope !== 'cache') : undefined)
@@ -169,19 +170,19 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
       <AttributionStatus v-if="selection.kind === 'fault'" :attribution="attribution" :t="t"/>
       <template v-if="attribution && attribution.status !== 'invalidated'">
         <h3>{{ t.locale === 'zh-CN' ? '主线触发点' : 'Mainline trigger' }}</h3><p>{{ attribution.trigger?.sha.slice(0,8) ?? '—' }}</p>
-        <h3>{{ t.locale === 'zh-CN' ? '可能相关的提交（不含合并）' : 'Likely related commits (excluding merges)' }}</h3><p v-for="c in attribution.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ c.net }}</p>
+        <h3>{{ t.locale === 'zh-CN' ? '可能相关的提交（不含合并）' : 'Likely related commits (excluding merges)' }}</h3><p v-for="c in attribution.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ c.net > 0 ? '+' : '' }}{{ number(c.net) }}</p>
       </template>
-      <h3>{{ t.related }} · {{ number(commits.length) }}</h3>
-      <div class="commit-controls">
-      <label><input v-model="hideMerge" type="checkbox">{{ t.locale === 'zh-CN' ? '隐藏 Merge 提交' : 'Hide Merge commits' }} ({{ commits.length - eligibleCommits.length }})</label>
-      <p>{{ t.locale === 'zh-CN' ? '显示' : 'Showing' }} {{ number(shownCommits.length) }} / {{ t.locale === 'zh-CN' ? '可见' : 'visible' }} {{ number(eligibleCommits.length) }} ({{ t.locale === 'zh-CN' ? '共' : 'total' }} {{ number(commits.length) }})</p>
+      <h3>{{ t.related }} · {{ number(eligibleCommits.length) }}</h3>
+      <div v-if="mergeCount" class="commit-controls">
+        <label><input v-model="includeMerges" type="checkbox"> {{ t.includeMerges }} ({{ number(mergeCount) }})</label>
       </div>
-      <p v-if="!commits.length">{{ t.none }}</p>
+      <p v-if="!eligibleCommits.length">{{ t.none }}</p>
       <div v-for="commit in shownCommits" :key="commit.sha" class="commit">
         <code :title="commit.sha">{{ commit.sha.slice(0, 8) }}</code>
         <time>{{ date(commit.committedAt) }}</time>
         <p>{{ commit.subject }}</p>
       </div>
+      <button v-if="remaining" class="more" @click="limit += 100">{{ t.more(number(remaining)) }}</button>
     </article>
     <slot/>
   </dialog>
@@ -224,6 +225,7 @@ time, .readings span { color: var(--muted); }
 .rank > b { text-align: right; font-variant-numeric: tabular-nums; }
 .exclude-action { border: 1px solid var(--rule); padding: 4px 8px; border-radius: 3px; white-space: nowrap; flex-shrink: 0; }
 .nested-hint { margin-top: 10px; color: var(--muted); font-size: 12px; }
+.more { margin-top: 14px; color: var(--accent); }
 .commit-controls { padding: 10px 0 14px; border-bottom: 1px solid var(--rule); }
 @media (max-width: 400px) { .rank { grid-template-columns: minmax(0,1fr) 80px 8ch; gap: 5px; } }
 </style>

@@ -67,6 +67,8 @@ export const zh: Labels = {
   hint: '悬停查看数值 · 点击色层查看文件和提交', total: '总行数', threshold: '触发条件',
   close: '关闭', hotspots: '频繁修改的文件', changes: '修改次数',
   top: '前', minimum: '最低次数', cutoff: '分界值', fileList: '文件', directories: '目录',
+  scope: '范围', expand: '展开全部', collapse: '收起', minimumLines: '最低行数',
+  includeMerges: '包含 Merge 提交', more: (n: string) => '显示更多（剩余 ' + n + ' 条）',
   related: '关联提交', none: '暂无记录', before: '变化前', after: '变化后',
   faultType: '变动类型',
   change: '显著净变化', bulk_import: '大规模引入', bulk_removal: '大规模移除',

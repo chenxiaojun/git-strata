@@ -21,7 +21,7 @@ export interface Snapshot {
   totalLines: number
   fileCount: number
   cohortLines: Counts
-  drilldown: Record<number, Ranking & { commits: string[] }>
+  drilldown: Record<number, Ranking & { commits: number[] }>
 }
 
 export interface FaultPolicy {
@@ -55,7 +55,7 @@ export interface Fault extends Ranking {
   rate30: number
   kind: 'change' | 'bulk_import' | 'bulk_removal'
   reasons: ('rate' | 'velocity' | 'bulk')[]
-  commits: string[]
+  commits: number[]
 }
 
 export interface Hotspot {
@@ -64,7 +64,7 @@ export interface Hotspot {
   cutoff: number
   minimum: number
   percentile: number
-  commits: string[]
+  commits: number[]
 }
 
 // events[pathId] 按切片升序，null 表示删除，空状态表示存在的空文件。
@@ -125,6 +125,7 @@ export interface StrataReport extends PathHistory {
   repository: { name: string; branch: string; headSha: string | null; shallow: boolean }
   analysis: {
     slices: number
+    include: string[]
     exclude: string[]
     ignoreRevs: { requested: boolean; count: number }
     policy: FaultPolicy

@@ -12,6 +12,8 @@ Options:
   --pick-branch            Choose a branch by number in a terminal (TTY only).
                            Cannot be combined with --branch.
   --slices <count>         Positive number of time slices (default: 36).
+  --include <path>         Limit to a relative file or directory (repeatable).
+                           Exclusions apply within the selected paths.
   --exclude <glob>         Exclude relative paths; repeatable (default: none).
   --respect-ignore-revs    Apply committed lists from local blame.ignoreRevsFile
                            configuration (default: disabled).
@@ -42,6 +44,7 @@ export function args(argv: string[]) {
     options: {
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
+      include: { type: 'string', multiple: true },
       exclude: { type: 'string', multiple: true },
       'respect-ignore-revs': { type: 'boolean' },
       json: { type: 'boolean' },
@@ -66,7 +69,7 @@ export function args(argv: string[]) {
     help: !!values.help, version: !!values.version,
     path: positionals[0] ?? '.', branch: values.branch ?? 'HEAD', pickBranch: !!values['pick-branch'],
     slices: informational ? 36 : positive(values.slices, 'slices'),
-    exclude: values.exclude ?? [], respectIgnoreRevs: !!values['respect-ignore-revs'],
+    include: values.include ?? [], exclude: values.exclude ?? [], respectIgnoreRevs: !!values['respect-ignore-revs'],
     json: values.json, cache: !values['no-cache'], out: values.out, force: !!values.force, port, open: !values['no-open']
   }
 }

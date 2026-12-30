@@ -39,13 +39,13 @@ test('--out 不占端口、拒绝意外覆盖、支持 --force 和 -f，恶意�
   })
 })
 
-test('v2 JSON stdout 纯净，HTML 保留可恢复原报告与独立视图偏好', async () => {
+test('v3 JSON stdout 纯净，HTML 保留可恢复原报告与独立视图偏好', async () => {
   const { injectReport } = await import('../../src/shared/html.js')
   const { project } = await import('../../src/shared/projection.js')
   await withRepo([{ files: { 'src/a': 'a\n', 'generated/b': 'b\n', '.cache/data': 'c\n' } }], async path => {
     const { stdout } = await promisify(execFile)(process.execPath, ['dist/cli/index.js', path, '--json', '--no-cache'])
     const report = JSON.parse(stdout)
-    expect(report.schemaVersion).toBe(2)
+    expect(report.schemaVersion).toBe(3)
     expect(report.paths).toEqual(['generated/b','src/a'])
     expect(report).toHaveProperty('events')
     expect(report).toHaveProperty('intervals')

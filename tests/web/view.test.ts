@@ -10,8 +10,9 @@ test('索引范围包含两端，保留归因编号，按末端更新文件和�
   expect(windowReport(normal, [0, normal.snapshots.length-1])).toBe(normal)
 })
 test('命令保留请求参数并引用 shell 元字符', () => {
-  const r = { ...normal, repository: { ...normal.repository, branch: "a'b" } }
+  const r = { ...normal, analysis: { ...normal.analysis, include: ['src/'] }, repository: { ...normal.repository, branch: "a'b" } }
   const c = command(r, ['build/**'])
+  expect(c.args).toContain('--include=src/')
   expect(c.args).toContain('--slices=36')
   expect(c.text).toContain("'\\''")
 })

@@ -2,6 +2,10 @@ import { test, expect } from './report.js'
 test('离线切换纵轴与时间窗', async ({ page, offlineUrl }) => {
   expect(offlineUrl).toMatch(/^file:/)
   await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await page.locator('.layer').hover()
+  const label = page.getByText('Written in 2020', { exact: true })
+  await expect(label).toBeVisible()
+  expect(await label.evaluate(el => el.nextElementSibling!.getBoundingClientRect().left - el.getBoundingClientRect().right)).toBeGreaterThan(12)
   const markers = await page.locator('.fault').count()
   expect(markers).toBeGreaterThan(0)
   for (const chinese of [false, true]) {

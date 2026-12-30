@@ -6,25 +6,32 @@ import DrillDrawer from '../../src/web/components/DrillDrawer.vue'
 import { normal } from '../fixtures/report'
 import { en } from '../../src/web/i18n/en'
 import type { StrataReport } from '../../src/shared/schema'
-test('Merge 开关保留主线触发点并准确显示隐藏与截断计数', async () => {
+test('Merge 默认排除，主线触发点独立展示，切换重置分页', async () => {
   const commits = Array.from({ length: 105 }, (_,i) => ({ sha: i.toString(16).padStart(40,'0'), authorYear: 2020, committedAt: i, subject: 'revision '+i, merge: i >= 103 }))
-  const fault = { ...normal.faults[0], commits: commits.map(c => c.sha) }
+  const fault = { ...normal.faults[0], commits: commits.map((_,i) => i) }
   const trigger = { sha: commits[104].sha, added: 1, deleted: 0, net: 1 }
   const report: StrataReport = { ...normal, commits, faults: [fault], attribution: [{
-    interval: fault.interval, scope: 'window', status: 'complete', limits: [], enumerated: 105, processed: 105, eligible: 103, pathIds: [], top: [], trigger
+    interval: fault.interval, scope: 'window', status: 'complete', limits: [], enumerated: 105, processed: 105, eligible: 103, pathIds: [], top: [{ ...trigger, net: 12345 }], trigger
   }] }
   const root = document.createElement('div'); document.body.append(root)
   const app = createApp(DrillDrawer, { report, fullReport: report, selection: { kind: 'fault', from: fault.from, to: fault.to }, t: en })
   app.mount(root)
   try {
     expect(root.querySelectorAll('.commit')).toHaveLength(100)
-    expect(root.textContent).toContain('Hide Merge commits (1)')
-    expect(root.textContent).toContain('Showing 100 / visible 104 (total 105)')
-    expect(root.querySelector('.commit p')?.textContent).toBe('revision 104')
+    expect(root.textContent).toContain('Include merges (2)')
+    expect(root.textContent).toContain('Commits · 103')
+    expect(root.textContent).toContain('Mainline trigger')
+    expect(root.textContent).toContain('+12,345')
+    expect(root.textContent).not.toContain('Showing')
+    expect(root.querySelector('.commit p')?.textContent).toBe('revision 102')
+    const more = root.querySelector<HTMLButtonElement>('.more')!
+    expect(more.textContent).toBe('Show more (3 remaining)')
+    more.click(); await nextTick()
+    expect(root.querySelectorAll('.commit')).toHaveLength(103)
+    expect(root.querySelector('.more')).toBeNull()
     const toggle = root.querySelector('input')!
     toggle.click(); await nextTick()
-    expect(root.textContent).toContain('Hide Merge commits (0)')
-    expect(root.textContent).toContain('Showing 100 / visible 105 (total 105)')
+    expect(root.textContent).toContain('Commits · 105')
     expect(root.querySelectorAll('.commit')).toHaveLength(100)
     expect(root.querySelectorAll('.commit p')[1].textContent).toBe('revision 103')
   } finally { app.unmount(); root.remove() }
@@ -49,7 +56,8 @@ test('目录提示仅随目录列表显示，中文表头与提交控件顺序�
         expect(root.querySelector('.drawer-head + .drawer-body .nested-hint')).toBeTruthy()
       }
       expect(root.textContent).not.toMatch(/\bNet\b|\bLines\b/)
-      expect(root.querySelector('.commit-controls')!.previousElementSibling!.textContent).toContain(zh.related)
+      expect(root.querySelector('.commit-controls')).toBeNull()
+      expect(root.textContent).toContain('关联提交 · 0')
     } finally { app.unmount() }
   }
 })
@@ -111,6 +119,7 @@ test('区间数字按整数行数与最多一位天数显示，断层类型标�
     try {
       const readings = new Map([...root.querySelectorAll('.readings > div')].map(row => [row.querySelector('span')!.textContent, row.querySelector('b')!.textContent]))
       expect(readings.get(t.lines30)).toBe('10,403 / ≥ 1,800')
+      expect(readings.has(t.locale === 'zh-CN' ? '最低行数' : 'Minimum lines')).toBe(true)
       expect(readings.get(t.days)).toBe('12.3')
       expect(readings.get(t.faultType)).toBe(t.change)
       expect(readings.has(t.faults)).toBe(false)

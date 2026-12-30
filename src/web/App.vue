@@ -12,7 +12,7 @@ import ExclusionBar from './components/ExclusionBar.vue'
 import DrillDrawer from './components/DrillDrawer.vue'
 import Toolbar from './components/Toolbar.vue'
 import StrataChart from './components/StrataChart.vue'
-import { project } from '../shared/projection'
+import { createProjection } from '../shared/projection'
 import { pathPattern } from '../shared/exclusions'
 import { windowReport, command, type Range } from './chart/view'
 import { diagnose } from './chart/diagnosis'
@@ -30,7 +30,9 @@ const original = shallowRef(props.report)
 const patterns = ref<string[]>(props.preferences?.exclusions ?? [])
 const range = ref<Range>(props.preferences?.range ?? [0, original.value.snapshots.length - 1])
 const percent = ref(props.preferences?.percent ?? false)
-const projected = computed(() => patterns.value.length ? project(original.value, patterns.value) : original.value)
+const project = createProjection(original.value)
+const projected = computed(() => project(patterns.value))
+const expanded = ref(false)
 const report = computed(() => windowReport(projected.value, range.value))
 const diagnosis = computed(() => diagnose(report.value.snapshots))
 const cli = computed(() => command(original.value, patterns.value))
@@ -92,6 +94,7 @@ const stats = computed(() => [
       <section class="info">
         <div class="repository">
           <h1>{{ report.repository.name }}</h1>
+          <span v-if="report.analysis.include.length" class="scope">{{ t.scope }}: {{ report.analysis.include.join(', ') }}</span>
           <span class="branch" :title="t.branchHint(report.repository.branch)" :aria-label="t.branch">
             <svg width="15" height="17" viewBox="0 0 16 18" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true">
               <circle cx="4" cy="3" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="4" cy="15" r="2"/>
@@ -128,8 +131,11 @@ const stats = computed(() => [
       </StrataChart>
       <section v-if="report.hotspots.length" class="hotspots">
         <h2>{{ t.hotspots }} · {{ report.hotspots.length }}</h2>
-        <button v-for="item in report.hotspots" :key="item.path" @click="select({ kind: 'hotspot', path: item.path })">
+        <button v-for="item in expanded ? report.hotspots : report.hotspots.slice(0, 20)" :key="item.path" @click="select({ kind: 'hotspot', path: item.path })">
           <code>{{ item.path }}</code><span>{{ t.changes }} · {{ item.count }} ↗</span>
+        </button>
+        <button v-if="report.hotspots.length > 20" :aria-expanded="expanded" @click="expanded = !expanded">
+          {{ expanded ? t.collapse : t.expand + ' (' + report.hotspots.length + ')' }}
         </button>
       </section>
       <DrillDrawer v-if="selected" :report="report" :selection="selected" :t="t" :patterns="patterns" :full-report="projected" @exclude="exclude" @restore="restore" @navigate="select" @close="selected = undefined">

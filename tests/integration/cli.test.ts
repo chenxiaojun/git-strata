@@ -24,7 +24,7 @@ test.each(['-h', '--help', '-v', '--version'])('%s 在空目录中退出 0，且
     expect(stderr).toBe('')
     if (flag === '-h' || flag === '--help') {
       expect(stdout).toContain('Usage: git-strata [path] [options]')
-      for (const option of ['-h, --help', '-v, --version', '--branch', '--pick-branch', '--slices', '--exclude',
+      for (const option of ['-h, --help', '-v, --version', '--branch', '--pick-branch', '--slices', '--include', '--exclude',
         '--respect-ignore-revs', '--no-cache', '--no-open', '--port', '--out', '--json', '-f, --force'])
         expect(stdout).toContain(option)
       expect(stdout).toContain('default: HEAD')
@@ -109,7 +109,7 @@ test('重复排除，冷/热末片和峰值统计走 stderr，JSON 无杂项',as
     for(let i=0;i<2;i++){
       const {stdout,stderr}=await cli([path,'--json','--exclude','generated/**','--exclude','generated/a','--respect-ignore-revs'])
       const report=JSON.parse(stdout)
-      expect(report.schemaVersion).toBe(2)
+      expect(report.schemaVersion).toBe(3)
       expect(report.paths).toEqual(['ok.json','ok.yaml'])
       expect(report.summary.totalLines).toBe(2)
       expect(stderr).toContain('自定义 1 个文件，1 行')
@@ -134,5 +134,39 @@ test('打包 CLI 重复排除与离线报告投影逐片同值，目录和字面
     expect(projected.snapshots).toEqual(rerun.snapshots)
     expect(projected.faults).toEqual(rerun.faults)
     expect(projected.summary).toEqual(rerun.summary)
+  })
+})
+
+test('include 多路径并集与 exclude 叠加，范围外改名不残留，缓存隔离', async () => {
+  await withRepo([
+    { files: { 'src/a': 'one', 'src/tmp': 'tmp', 'src2/x': 'outside', readme: 'doc', '.cache/x': 'noise' } },
+    { files: { 'src/a': null, 'outside/a': 'one', 'src/b': 'two' } }
+  ], async path => {
+    const args = ['--exclude', 'src/tmp']
+    const all = await jsonReport(path, ...args)
+    const scoped = await jsonReport(path, ...args, '--include', 'src/', '--include', 'readme')
+    expect(scoped.analysis.include).toEqual(['readme','src/'])
+    expect([...scoped.paths].sort()).toEqual(['readme','src/a','src/b'])
+    expect(scoped.snapshots.map(s => s.totalLines)).toEqual([2,2])
+    expect(scoped.excluded[0].cache.files).toBe(0)
+    expect(scoped.excluded[0].custom.files).toBe(1)
+    expect((await jsonReport(path, ...args, '--include', 'src')).summary.totalLines).toBe(1)
+    expect(await jsonReport(path, ...args)).toEqual(all)
+    for (const invalid of ['../src', '/tmp', '']) await fails([path,'--include',invalid], '--include')
+  })
+})
+
+test('限定范围后跨提交采样的断层和缓存均不包含无关标题', async () => {
+  await withRepo([
+    { files: { 'src/a': 'one' } },
+    { files: { outside: 'ignored' }, subject: 'unrelated title' },
+    { files: { 'src/a': 'one\n'.repeat(3000) } }
+  ], async path => {
+    const args = ['--include', 'src/', '--slices', '2']
+    const report = await jsonReport(path, ...args)
+    expect(report.summary.commitCount).toBe(2)
+    expect(report.faults[0].commits.map(id => report.commits[id].subject)).toEqual(['revision 3'])
+    expect(JSON.stringify(report)).not.toContain('unrelated title')
+    expect(await jsonReport(path, ...args)).toEqual(report)
   })
 })

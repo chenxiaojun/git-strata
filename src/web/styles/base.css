@@ -31,6 +31,7 @@ button:hover, button:focus-visible { outline: 1px solid var(--accent); outline-o
 .repository { gap: 20px; flex-wrap: wrap; min-width: 0; }
 h1 { font: 500 clamp(38px, 4vw, 64px)/1.1 Georgia, 'Times New Roman', serif; letter-spacing: -.045em; overflow-wrap: anywhere; }
 .branch { cursor: text; user-select: text; font: 14px var(--mono); gap: 6px; color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.scope { font: 12px var(--mono); color: var(--muted); border: 1px solid var(--rule); padding: 3px 7px; border-radius: 4px; overflow-wrap: anywhere; }
 .branch svg { flex-shrink: 0; }
 dl { gap: clamp(18px, 2.7vw, 50px); flex-wrap: wrap; }
 dl div + div { border-left: 1px solid var(--rule); padding-left: clamp(18px, 2.7vw, 50px); }
