@@ -13,7 +13,7 @@ defineEmits<{ close: []; exclude: [path: string, directory: boolean]; restore: [
 const hideMerge = ref(true)
 const drawer = ref<HTMLDialogElement>()
 onMounted(() => drawer.value!.showModal())
-const number = (n: number) => n.toLocaleString(props.t.locale)
+const number = (n: number, maximumFractionDigits = 0) => n.toLocaleString(props.t.locale, { maximumFractionDigits })
 const date = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(props.t.locale, {
   year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
 })
@@ -62,7 +62,7 @@ const detail = computed(() => {
       title: range.join(' → '), commits: item.commits, ranking: item,
       rows: [[t.before, number(item.before)], [t.after, number(item.after)],
         [t.delta, (item.delta > 0 ? '+' : '') + number(item.delta)], [t.fault, item.rate === null ? '—' : percent(item.rate)],
-        [t.faults, detected ? t[item.kind] : (t.locale === 'zh-CN' ? '普通区间' : 'Ordinary interval')], [t.days, number(item.days)], [t.base, number(item.base)],
+        [t.faultType, detected ? t[item.kind] : (t.locale === 'zh-CN' ? '普通区间' : 'Ordinary interval')], [t.days, number(item.days, 1)], [t.base, number(item.base)],
         ...(!detected ? [] : item.kind === 'change' ? [
           [t.minimum, '≥ ' + number(item.floor)],
           [t.rate30, percent(item.rate30) + ' / > ' + percent(item.threshold)],
@@ -144,7 +144,7 @@ const rankings = computed(() => {
       <h3>{{ t.related }} · {{ number(commits.length) }}</h3>
       <div class="commit-controls">
       <label><input v-model="hideMerge" type="checkbox">{{ t.locale === 'zh-CN' ? '隐藏 Merge 提交' : 'Hide Merge commits' }} ({{ commits.length - eligibleCommits.length }})</label>
-      <p>{{ t.locale === 'zh-CN' ? '显示' : 'Showing' }} {{ shownCommits.length }} / {{ commits.length }}</p>
+      <p>{{ t.locale === 'zh-CN' ? '显示' : 'Showing' }} {{ number(shownCommits.length) }} / {{ t.locale === 'zh-CN' ? '可见' : 'visible' }} {{ number(eligibleCommits.length) }} ({{ t.locale === 'zh-CN' ? '共' : 'total' }} {{ number(commits.length) }})</p>
       </div>
       <p v-if="!commits.length">{{ t.none }}</p>
       <div v-for="commit in shownCommits" :key="commit.sha" class="commit">
@@ -159,7 +159,7 @@ const rankings = computed(() => {
 <style scoped>
 .drawer {
   position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0;
-  height: 100dvh; max-height: none; width: min(460px, 100%); max-width: none;
+  height: 100dvh; max-height: none; width: min(560px, 100%); max-width: none;
   background: var(--paper); color: var(--ink); overscroll-behavior: contain;
   border-left: 1px solid var(--ink); overflow-wrap: anywhere;
 }
@@ -183,14 +183,15 @@ b { white-space: nowrap; font-weight: bold; }
 .commit code { color: var(--accent); margin-right: 14px; }
 time, .readings span { color: var(--muted); }
 .commit p { margin-top: 5px; }
-.rank { display: grid; grid-template-columns: minmax(0,1fr) 64px 9ch; gap: 8px; align-items: center; }
+.rank { display: grid; grid-template-columns: minmax(0,1fr) 80px 9ch; gap: 8px; align-items: center; }
 .rank-path { min-width: 0; }
 .rank-path small { display: block; }
 .rank > b { text-align: right; font-variant-numeric: tabular-nums; }
 .exclude-action, .undo-bar button { border: 1px solid var(--rule); padding: 4px 8px; border-radius: 3px; }
+.exclude-action { white-space: nowrap; flex-shrink: 0; }
 .undo-bar { display: grid; gap: 8px; padding-top: 12px; }
 .undo-bar button { justify-content: flex-start; overflow-wrap: anywhere; text-align: left; }
 .nested-hint { margin-top: 10px; color: var(--muted); font-size: 12px; }
 .commit-controls { padding: 10px 0 14px; border-bottom: 1px solid var(--rule); }
-@media (max-width: 400px) { .rank { grid-template-columns: minmax(0,1fr) 56px 8ch; gap: 5px; } }
+@media (max-width: 400px) { .rank { grid-template-columns: minmax(0,1fr) 80px 8ch; gap: 5px; } }
 </style>

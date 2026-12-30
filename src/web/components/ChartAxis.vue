@@ -33,7 +33,7 @@ const vertical = computed(() => subdivisions(props.chart.levels.map(t => t.y)))
       <path v-for="tick in chart.years" :key="tick.year" :d="`M${tick.x} 0v-9M${tick.x} ${height}v9`"/>
       <path v-for="tick in chart.levels" :key="tick.value" :d="`M0 ${tick.y}h-9M${width} ${tick.y}h9`"/>
     </g>
-    <text x="0" y="-20">{{ percent ? '100%' : t.unit }}</text>
+    <text x="0" y="-20">{{ percent ? '%' : t.unit }}</text>
     <text v-for="tick in chart.levels" :key="tick.value" text-anchor="end" x="-14" :y="tick.y+4">{{ percent ? tick.value.toFixed(1) + '%' : tick.value.toLocaleString(t.locale, { maximumFractionDigits: 3 }) }}</text>
     <text v-for="tick in chart.years" :key="tick.year" text-anchor="middle" :x="tick.x" :y="height+26">{{ tick.year }}</text>
   </g>

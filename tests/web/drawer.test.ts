@@ -18,11 +18,12 @@ test('Merge 开关保留主线触发点并准确显示隐藏与截断计数', as
   try {
     expect(root.querySelectorAll('.commit')).toHaveLength(100)
     expect(root.textContent).toContain('Hide Merge commits (1)')
-    expect(root.textContent).toContain('Showing 100 / 105')
+    expect(root.textContent).toContain('Showing 100 / visible 104 (total 105)')
     expect(root.querySelector('.commit p')?.textContent).toBe('revision 104')
     const toggle = root.querySelector('input')!
     toggle.click(); await nextTick()
     expect(root.textContent).toContain('Hide Merge commits (0)')
+    expect(root.textContent).toContain('Showing 100 / visible 105 (total 105)')
     expect(root.querySelectorAll('.commit')).toHaveLength(100)
     expect(root.querySelectorAll('.commit p')[1].textContent).toBe('revision 103')
   } finally { app.unmount(); root.remove() }
@@ -89,6 +90,24 @@ test('归因缺失进度字段以破折号降级', async () => {
     try {
       expect(root.textContent).toContain(t.attributionProgress+': — / —')
       expect(root.textContent).not.toMatch(/undefined|NaN|total_time/)
+    } finally { app.unmount() }
+  }
+})
+
+
+test('区间数字按整数行数与最多一位天数显示，断层类型标签双语对称', async () => {
+  const { zh } = await import('../../src/web/i18n/zh')
+  for (const t of [en, zh]) {
+    const fault = { ...normal.faults[0], kind: 'change' as const, lines30: 10403.456, days: 12.345 }
+    const root = document.createElement('div')
+    const app = createApp(DrillDrawer, { report: { ...normal, faults: [fault] }, selection: { kind: 'fault', from: fault.from, to: fault.to }, t })
+    app.mount(root)
+    try {
+      const readings = new Map([...root.querySelectorAll('.readings > div')].map(row => [row.querySelector('span')!.textContent, row.querySelector('b')!.textContent]))
+      expect(readings.get(t.lines30)).toBe('10,403 / ≥ 1,800')
+      expect(readings.get(t.days)).toBe('12.3')
+      expect(readings.get(t.faultType)).toBe(t.change)
+      expect(readings.has(t.faults)).toBe(false)
     } finally { app.unmount() }
   }
 })

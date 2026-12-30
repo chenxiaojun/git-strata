@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.2 — 2026-12-30
+
+- Keep the English drawer's Exclude buttons on one line in aligned fixed columns; widen the desktop drawer to 560px while preserving overflow-free layout at 375px. / EN 抽屉 Exclude 按钮单行固定列对齐，桌面抽屉加宽至 560px，375px 无横向溢出。
+- Correct the vertical-axis unit to `%` in 100% stacked mode. / 100% 堆叠模式纵轴单位修正为 `%`。
+- Prevent future snapshot tooltips when hovering over unplayed areas during playback or pause. / 演进回放及暂停态悬停未播放区域不再弹出未来 Tooltip。
+- Refine interval drawer line/day precision, the bilingual Fault type label and visible/total commit counts when Merge filtering truncates the list. / 优化区间抽屉行数与天数精度、Fault type / 断层类型标签，以及 Merge 过滤后列表截断时的可见与总关联提交计数文案。
+
 ## v0.2.1 — 2026-12-30
 
 - Add `-h` / `--help` with all CLI options, defaults and common examples. / 新增 `-h` / `--help`，列出全部 CLI 选项、默认值与常用示例。

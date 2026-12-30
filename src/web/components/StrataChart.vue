@@ -26,7 +26,7 @@ const faultPositions = computed(() => new Map(props.report.snapshots.map((s,i) =
 const visibleFaults = computed(() => props.frameIndex === undefined ? props.report.faults : props.report.faults.filter(f => props.report.snapshots.findIndex(s => s.sha === f.to) <= props.frameIndex!))
 const hasLines = computed(() => props.report.snapshots.some(s => s.totalLines > 0))
 const hover = ref<{ index: number; y: number; year?: number }>()
-watch(chart, () => { hover.value = undefined })
+watch([chart, () => props.frameIndex], () => { hover.value = undefined })
 
 let observer: ResizeObserver
 onMounted(() => {
@@ -43,9 +43,11 @@ function locate(event: MouseEvent) {
   const x = event.clientX - rect.left - left.value
   const y = event.clientY - rect.top - 40
   if (x < 0 || x > width.value || y < 0 || y > height.value) return
+  const positions = props.frameIndex === undefined ? chart.value.positions : chart.value.positions.slice(0, props.frameIndex + 1)
+  if (props.frameIndex !== undefined && x > positions.at(-1)!) return
   const target = event.target as SVGElement
   const year = target.getAttribute('data-year')
-  return { index: nearest(chart.value.positions, x), y, year: year ? Number(year) : undefined }
+  return { index: nearest(positions, x), y, year: year ? Number(year) : undefined }
 }
 
 function selectLayer(event: MouseEvent, year: number) {
