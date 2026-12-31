@@ -8,7 +8,7 @@ import { cache, schemaVersion } from './cache.js'
 import { hotspots, track } from './faults.js'
 import { PathRecorder } from './path-history.js'
 import { attribute, limits } from './git/attribution.js'
-import { blame, type FileState } from './git/blame.js'
+import { BlameEngine, type FileState } from './git/blame.js'
 import { category, inclusion } from './git/filters.js'
 import { changes, history, type Change } from './git/history.js'
 import { ignoreRevs, withIgnoreArgs } from './git/ignore-revs.js'
@@ -25,14 +25,18 @@ export interface Options {
   include?: string[]
   exclude?: string[]
   respectIgnoreRevs?: boolean
+  jobs?: number
+  incremental?: boolean
   signal?: AbortSignal
   onBranch?: (name: string) => void
   progress?: (slice: number, slices: number, done: number, files: number) => void
 }
 
-const concurrency = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)))
+const concurrency = Math.min(12, Math.max(1, availableParallelism()))
 
 export async function analyze(options: Options) {
+  const jobsLimit = options.jobs ?? concurrency
+  if (!Number.isSafeInteger(jobsLimit) || jobsLimit < 1) throw new Error('--jobs 需要正整数')
   const start = performance.now()
   const cancel = new AbortController()
   const signal = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal
@@ -45,8 +49,9 @@ export async function analyze(options: Options) {
   options.onBranch?.(info.branch)
   const { headSha } = info
   const metrics = {
+    rangeCalls: 0, boundaryLines: 0, inheritedLines: 0, fallbackLines: 0, fallbackCalls: 0, fullFallbacks: 0,
     cacheHit: false, blameCalls: 0, reusedFiles: 0, gitCalls: 0, peakGit: 0,
-    historyMs: 0, analysisMs: 0, excludedMs: 0, attributionMs: 0, elapsedMs: 0
+    historyMs: 0, scanMs: 0, analysisMs: 0, excludedMs: 0, attributionMs: 0, elapsedMs: 0
   }
   function finish(report: StrataReport) {
     metrics.gitCalls = git.calls
@@ -77,6 +82,8 @@ export async function analyze(options: Options) {
   if (!headSha) return finish(base)
 
   const { main, commits, parents } = await history(git, headSha)
+  const engine = new BlameEngine(git, commits)
+  Object.assign(metrics, engine.stats)
   const times = timeline(main)
   const samples = new Set(sample(main, options.slices, times))
   metrics.historyMs = Math.round(performance.now() - start)
@@ -101,6 +108,8 @@ export async function analyze(options: Options) {
   const pending: { id: string; change: Change }[] = []
   const renames = new Map<string, string>()
   let index = 0, interval: number[] = []
+  let previousSha: string | undefined
+  let lineTables = new Map<string, Uint32Array>()
 
   async function flushEdits() {
     await classify(git, pending.map(({ change }) => change.blob), known)
@@ -116,6 +125,7 @@ export async function analyze(options: Options) {
     const jobs = [...touched].filter(([, blob]) => blob && !known.get(blob)!.binary)
     metrics.reusedFiles += active.size
     const results = new Map<string, FileState>()
+    const nextTables = new Map(lineTables)
     let done = 0
     const progress = () => options.progress?.(slice + 1, samples.size, done, jobs.length)
     progress()
@@ -124,14 +134,17 @@ export async function analyze(options: Options) {
       for (const [path, blob] of tasks) {
         signal.throwIfAborted()
         metrics.blameCalls++
-        const file = await blame(git, commit.sha, path, ignoreArgs)
+        const source = renames.get(path) ?? path
+        const prev = options.incremental !== false && lineTables.has(source) ? previousSha : undefined
+        const { file, rows } = await engine.scan(commit.sha, path, ignoreArgs, prev, lineTables)
+        nextTables.set(path, rows)
         results.set(path, file)
         known.get(blob)!.lines = file.total
         done++
         progress()
       }
     }
-    const workers = Array.from({ length: Math.min(concurrency, jobs.length) }, worker)
+    const workers = Array.from({ length: Math.min(jobsLimit, jobs.length) }, worker)
     try { await Promise.all(workers) }
     catch (error) {
       cancel.abort()
@@ -147,7 +160,7 @@ export async function analyze(options: Options) {
       if (old !== undefined) metrics.reusedFiles--
       recorder.record(slice, path, file, blob, known.get(blob)?.bytes)
       if (file) active.set(path, file.total)
-      else active.delete(path)
+      else { active.delete(path); nextTables.delete(path) }
       const delta = (file?.total ?? 0) - (old ?? 0)
       if (delta || (file && file.total >= policy.bulkLines)) candidates.push({ path, delta })
     }
@@ -167,6 +180,9 @@ export async function analyze(options: Options) {
       fileCount: 0, totalLines: 0, cohortLines: {}, drilldown: {} })
     excluded.sample(base)
     interval = []
+    lineTables = nextTables
+    previousSha = commit.sha
+    Object.assign(metrics, engine.stats)
     touched.clear()
     renames.clear()
   }
@@ -188,7 +204,7 @@ export async function analyze(options: Options) {
         if (oldPath && inScope(oldPath)) {
           touched.set(oldPath, '')
           excluded.set(oldPath, 'other')
-          if (inScope(path)) renames.set(path, oldPath)
+          if (inScope(path)) renames.set(path, renames.get(oldPath) ?? oldPath)
         }
         if (!inScope(path)) continue
         const kind = category(path, mode, exclude)
@@ -211,6 +227,7 @@ export async function analyze(options: Options) {
       index++
     }
   })
+  metrics.scanMs = Math.round(performance.now() - analysisStart)
   if (index !== main.length) throw new Error('主线历史未完整解析')
   base.hotspots = hotspots(edits)
   const sampled = new Set(base.paths)

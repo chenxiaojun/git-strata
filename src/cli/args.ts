@@ -15,6 +15,8 @@ Options:
   --pick-branch            Choose a branch by number in a terminal (TTY only).
                            Cannot be combined with --branch.
   --slices <count>         Positive number of time slices (default: 36).
+  --jobs <n>              Positive blame concurrency (default: up to 12 CPUs).
+  --no-incremental        Use full blame for accuracy comparisons.
   --include <path>         Limit to a relative file or directory (repeatable).
                            Exclusions apply within the selected paths.
   --exclude <glob>         Exclude relative paths; repeatable (default: none).
@@ -51,6 +53,8 @@ export function args(argv: string[]) {
       exclude: { type: 'string', multiple: true },
       'respect-ignore-revs': { type: 'boolean' },
       json: { type: 'boolean' },
+      jobs: { type: 'string' },
+      'no-incremental': { type: 'boolean' },
       slices: { type: 'string', default: '36' },
       'remote-url': { type: 'string' },
       branch: { type: 'string' },
@@ -75,6 +79,8 @@ export function args(argv: string[]) {
   return {
     remoteUrl, help: !!values.help, version: !!values.version,
     path: positionals[0] ?? '.', branch: values.branch ?? 'HEAD', pickBranch: !!values['pick-branch'],
+    jobs: informational || values.jobs === undefined ? undefined : positive(values.jobs, 'jobs'),
+    incremental: !values['no-incremental'],
     slices: informational ? 36 : positive(values.slices, 'slices'),
     include: values.include ?? [], exclude: values.exclude ?? [], respectIgnoreRevs: !!values['respect-ignore-revs'],
     json: values.json, cache: !values['no-cache'], out: values.out, force: !!values.force, port, open: !values['no-open']

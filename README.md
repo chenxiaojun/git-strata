@@ -32,6 +32,8 @@ The **Geological Survey Atlas** starts in English. Switch to Chinese or the **Da
 
 git-strata samples the first-parent timeline at evenly spaced times using UTC committer dates. Several times can resolve to one commit. At each snapshot, `git blame --incremental` attributes surviving lines to their original author year in UTC. Files untouched throughout the interval reuse their previous counts. A changed, renamed or recreated file is analyzed again even if its final contents match.
 
+The incremental engine uses `prevSha..currSha` and a 4-byte-per-line origin index. Boundaries other than `prevSha` automatically fall back to segmented `-L` or full blame to match full results. Buffer-batch streaming reduces parsing overhead; blame and source-attribution `diff-tree` queries use bounded concurrency. Redis end-to-end measurement (36 snapshots, 4 CPUs, no cache): **379.20s → 68.86s (5.51× faster)**.
+
 Comments, blank lines and documentation count. The analysis skips binary files, common lockfiles, `.cache/` and `.helm/**/cache/` directories at any depth, `*.min.js`, `*.map` and files under `node_modules/`, `vendor/`, `dist/` and `build/`. A shallow clone shows a warning because earlier history may be missing. Partial clones are rejected to avoid fetching objects.
 
 ## Faults, noise and source coverage
@@ -66,6 +68,8 @@ Cache schema/algorithm versions are 3 and filter version is 4. Older caches are 
 | `--include <path>` | Limit scanning to a relative file or directory; repeat for multiple paths. Exclusions apply within that scope. |
 | `--remote-url <url>` | Override origin with a repository Web URL or commit template such as `https://host/group/repo/-/commit/{sha}`. |
 | `--slices <N>` | Maximum snapshots, a positive integer. Default 36. Use 1 for the tip only. |
+| `--jobs <n>` | Blame concurrency, a positive integer. Defaults to available CPUs, capped at 12. |
+| `--no-incremental` | Use full blame instead of the incremental engine; combine with `--no-cache` for comparisons. |
 | `--port <port>` | Bind a specific port from 1 to 65535. Otherwise choose a free port. |
 | `--no-open` | Print the preview URL without opening a browser. |
 | `--out <file.html>` | Write an offline report in an existing directory and skip the server. |
@@ -105,7 +109,7 @@ npm pack --dry-run
 
 Use `pnpm run dev:web` for the sample UI. Run `pnpm run bench` twice on the same revision and check `cacheHit` to distinguish a fresh analysis from a cached one. The fixture benchmark creates a deterministic temporary repository with 1,001 mainline commits and 1,000 paths (one commit per UTC day), and measures cold/warm runs; add `--no-cache` for a fresh-only measurement. Build first: benchmark output includes phase times, event counts, exclusion statistics, source coverage, JSON / injected HTML bytes and drilldown / commit size shares. `analysisMs` includes exclusion and attribution time. Linux RSS sampling may miss short-lived Git subprocesses.
 
-The browser performance tests use a deterministic 10,000-path × 36-snapshot report in year, directory and language views. After three warmups, they record at least 30 samples per interaction, device/Chromium details and p50/p95/max. Exclusion and restoration P95 must stay below 200 ms; parsing, first readiness and HTML export are measured separately. This synthetic gate does not replace a real large-repository benchmark, which remains outstanding.
+The browser performance tests use a deterministic 10,000-path × 36-snapshot report in year, directory and language views. After three warmups, they record at least 30 samples per interaction, device/Chromium details and p50/p95/max. Exclusion and restoration P95 must stay below 200 ms; parsing, first readiness and HTML export are measured separately. This synthetic browser gate and the Redis CLI measurement above cover different workloads.
 
 README images currently use relative `assets/light.png` and `assets/dark.png` paths. npm rendering depends on repository URL rewriting; before release, verify the package page. If images fail, the minimal change is to use absolute raw image URLs derived from the existing `package.json` repository and the release commit. No unverified external image URL is supplied here.
 

@@ -10,13 +10,16 @@ import type { Counts } from '../../src/shared/schema.js'
 async function compare(path: string, slices: number) {
   const git = new Git(path)
   const result = await analyze(options(path, slices))
-  for (const snapshot of result.report.snapshots) {
+  const full = await analyze({ ...options(path, slices), incremental: false, jobs: 1 })
+  expect(result.report).toEqual(full.report)
+  for (const [slice, snapshot] of result.report.snapshots.entries()) {
     const files = await tree(git, snapshot.sha)
     const binary = new Map<string, BlobInfo>()
     await classify(git, files.values(), binary)
     const expected: Counts = {}
     for (const [name, blob] of files) {
       if (binary.get(blob)?.binary) continue
+      const perPath: Counts = {}
       // 独立按行统计，避免与生产行块解析器共享归属或计数错误。
       const args = ['blame', '--no-ext-diff', '--no-textconv', '--line-porcelain', snapshot.sha, '--', name]
       for await (const line of git.records(args, '\n')) {
@@ -24,7 +27,12 @@ async function compare(path: string, slices: number) {
         if (!match) continue
         const year = new Date(Number(match[1]) * 1000).getUTCFullYear()
         expected[year] = (expected[year] ?? 0) + 1
+        perPath[year] = (perPath[year] ?? 0) + 1
       }
+      const id = result.report.paths.indexOf(name)
+      const key = result.report.events[id].filter(([at]) => at <= slice).at(-1)![1]
+      expect(key).not.toBeNull()
+      expect(result.report.states[key!].lines, name).toEqual(perPath)
     }
     expect(snapshot.cohortLines, snapshot.sha).toEqual(expected)
     expect(snapshot.totalLines).toBe(Object.values(expected).reduce((a,b) => a+b, 0))
@@ -138,3 +146,21 @@ test.each([[2000,600],[3000,843],[5000,1218],[9999,1500],[10000,1500]])(
       })
     }
   })
+
+test('区间 blame 按原始行号继承，处理插入、删除和 C 转义改名来源', async () => {
+  const old = '目录/a\tb\n c'
+  const renamed = '目录/renamed\t\n file'
+  const text = 'first\nsecond\nthird\nfourth\nfifth\nsixth\n'
+  await withRepo([
+    { year: 2014, files: { [old]: text, empty: '' } },
+    { year: 2015, files: { [old]: null, [renamed]: 'inserted\n' + text } },
+    { year: 2016, files: { [renamed]: 'inserted\nfirst\nthird\nfourth\nfifth\nsixth\n' } },
+    { year: 2017, files: { [renamed]: 'inserted\nfirst\nthird\nchanged\nfifth\nsixth\n' } }
+  ], async path => {
+    const { metrics } = await compare(path, 36)
+    expect(metrics.rangeCalls).toBe(3)
+    expect(metrics.inheritedLines).toBeGreaterThan(10)
+    expect(metrics.fallbackCalls).toBe(0)
+    await compare(path, 2)
+  })
+})

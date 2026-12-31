@@ -1,4 +1,5 @@
 import type { Attribution, ChangeStat, StrataReport } from '../../shared/schema.js'
+import { availableParallelism } from 'node:os'
 import type { Target } from '../aggregate.js'
 import { exclusions } from '../../shared/exclusions.js'
 import { category, inclusion } from './filters.js'
@@ -12,6 +13,22 @@ export const limits = {
 const flags = ['-r', '--numstat', '-z', '-M', '-l200', ...diffFlags]
 const changes = (item: ChangeStat) => item.added + item.deleted
 const blank = (sha: string): ChangeStat => ({ sha, added: 0, deleted: 0, net: 0 })
+
+// 共享原有窗口预算；失败后停止派发并等待在途进程退出，再交回预算结算。
+async function parallel<T, R>(items: T[], task: (item: T) => Promise<R>) {
+  const results: R[] = new Array(items.length)
+  let next = 0, failed = false
+  let failure: unknown
+  await Promise.all(Array.from({ length: Math.min(12, availableParallelism(), items.length) }, async () => {
+    while (!failed && next < items.length) {
+      const index = next++
+      try { results[index] = await task(items[index]) }
+      catch (error) { if (!failed) failure = error; failed = true }
+    }
+  }))
+  if (failed) throw failure
+  return results
+}
 
 // -z 的改名记录在空路径后跟两个独立字段，路径本身可能含制表符或换行。
 async function readStats(records: AsyncGenerator<string>, include: (path: string) => boolean,
@@ -72,8 +89,7 @@ async function investigate(git: Git, report: StrataReport, parents: Map<string, 
     return value
   }
   const direction = Math.sign(target.delta)
-  for (const sha of primary.slice(0, cap.triggers)) {
-    const diff = await pair(sha + '^1', sha)
+  for (const diff of await parallel(primary.slice(0, cap.triggers), sha => pair(sha + '^1', sha))) {
     if (changes(diff) && (!result.trigger || direction * diff.net > direction * result.trigger.net))
       result.trigger = diff
   }
@@ -82,8 +98,7 @@ async function investigate(git: Git, report: StrataReport, parents: Map<string, 
     const ancestors = parents.get(sha)
     if (ancestors) {
       result.otherParents = []
-      for (const parent of ancestors.slice(1))
-        result.otherParents.push({ ...await pair(parent, sha), sha: parent })
+      result.otherParents = await parallel(ancestors.slice(1), async parent => ({ ...await pair(parent, sha), sha: parent }))
     }
   }
 
@@ -101,21 +116,29 @@ async function investigate(git: Git, report: StrataReport, parents: Map<string, 
   if (report.repository.shallow) result.limits.push('shallow')
   // 浅边界不能用空树假造首次导入。
   const root = report.repository.shallow ? [] : ['--root']
-  for (let start = 0; start < Math.min(ids.length, cap.candidates); start += 128) {
-    const batch = ids.slice(start, Math.min(start + 128, cap.candidates))
+  const batches: string[][] = []
+  for (let start = 0; start < Math.min(ids.length, cap.candidates); start += 128)
+    batches.push(ids.slice(start, Math.min(start + 128, cap.candidates)))
+  const results = await parallel(batches, async batch => {
     const records = git.records(['diff-tree', '--stdin', ...root, ...flags, '--format=@%H', '--', ...selected],
       '\0', batch.join('\n') + '\n', budget)
-    const before = result.processed
-    await readStats(records, include, result, item => {
-      result.processed++
-      if (!changes(item)) return
+    const items: ChangeStat[] = []
+    const local = { ...result, limits: [] }
+    await readStats(records, include, local, item => items.push(item))
+    return { items, batch, limits: local.limits }
+  })
+  // 按原始批次与提交顺序归并，进程完成顺序不影响排序和并列触发点。
+  for (const { items, batch, limits: flags } of results) {
+    for (const flag of flags) if (!result.limits.includes(flag)) result.limits.push(flag)
+    for (const item of items) {
+      if (!changes(item)) continue
       result.eligible++
       result.top.push(item)
       result.top.sort((a,b) => changes(b) - changes(a) || a.sha.localeCompare(b.sha))
       if (result.top.length > 5) result.top.pop()
-    })
+    }
     // diff-tree 对无差异的提交不输出记录，完整读完一批后仍应计入已处理数。
-    result.processed = before + batch.length
+    result.processed += batch.length
   }
 }
 

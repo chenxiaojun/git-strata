@@ -19,7 +19,7 @@ async function* execute(cwd: string, args: string[], input: string, signal?: Abo
   if (args[0] === 'blame') args = ['blame', '--no-ignore-revs-file', ...args.slice(1)]
   const proc = spawn('git', ['--no-pager', '-c', 'core.fsmonitor=false',
     '-c', 'color.ui=false', '-c', 'maintenance.auto=false', '-c', 'log.showSignature=false',
-    '-c', 'blame.ignoreRevsFile=', ...args],
+    '-c', 'blame.ignoreRevsFile=', '-c', 'core.quotePath=true', ...args],
     { cwd, env: environment, signal })
   let failure: Error | undefined
   proc.on('error', error => { failure = error })
@@ -74,8 +74,21 @@ export class Git {
     return Buffer.concat(chunks).toString().replace(/\n$/, '')
   }
 
+  // 每个 Buffer 内同步分行，避免每行经过异步生成器与 Promise。
+  async lines(args: string[], consume: (line: string) => void) {
+    let tail: Buffer = Buffer.alloc(0)
+    for await (const chunk of this.stream(args)) {
+      const data = tail.length ? Buffer.concat([tail, chunk]) : chunk
+      let start = 0
+      for (let end; (end = data.indexOf(10, start)) >= 0; start = end + 1)
+        consume(data.toString('utf8', start, end))
+      tail = data.subarray(start)
+    }
+    if (tail.length) consume(tail.toString())
+  }
+
   async *records(args: string[], separator = '\0', input = '', budget?: Budget) {
-    let tail = Buffer.alloc(0)
+    let tail: Buffer = Buffer.alloc(0)
     for await (const chunk of this.stream(args, input, budget)) {
       const data = Buffer.concat([tail, chunk])
       let start = 0
