@@ -66,3 +66,16 @@ test('混合提交的标题不能带出排除路径或远端主机', () => {
   const html = shareHtml(slot,mixed,prefs,{ ...options, hideTitles:false })
   expect(html).not.toMatch(/classified|private.internal/)
 })
+
+test('摘要优先展示五种具体语言，未知与剩余语言统一汇总到末尾', () => {
+  const paths = ['a.ts','b.py','c.lua','d.tcl','e.h','f.hpp','README','unknown.xyz']
+  const source = project({ ...report, paths,
+    states: [10,9,8,7,6,5,20,30].map(n => ({ lines: { 2018: n }, origins: [] })),
+    events: paths.map((_,i) => [[0,i]]), touches: [], modifications: [], hotspots: [] })
+  for (const t of [en,zh]) {
+    const line = markdownSummary(source,[],[0,2],t).split('\n').find(line => line.startsWith('- ' + t.topLanguages))!
+    expect(line).toBe('- ' + t.topLanguages + ' · `TypeScript` 10.5% · `Python` 9.5% · `Lua` 8.4% · `Tcl` 7.4% · `C` 6.3% · `' + t.other + '` 57.9%')
+  }
+  const unknown = project({ ...source, paths: ['README','a.unknown'], events: [[[0,0]],[[0,0]]] })
+  expect(markdownSummary(unknown,[],[0,2],en)).toContain('Top languages · `Other` 100.0%')
+})

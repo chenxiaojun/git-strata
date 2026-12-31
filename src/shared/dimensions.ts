@@ -8,7 +8,7 @@ for (const [name, extensions] of Object.entries({
   TypeScript: 'ts tsx mts cts', JavaScript: 'js jsx mjs cjs', Vue: 'vue', Svelte: 'svelte',
   Python: 'py pyw pyi', Ruby: 'rb', PHP: 'php', Java: 'java', Kotlin: 'kt kts', Scala: 'scala',
   C: 'c h', 'C++': 'cc cpp cxx hpp hxx hh', 'C#': 'cs', 'F#': 'fs fsx', 'Objective-C': 'm mm',
-  Go: 'go', Rust: 'rs', Swift: 'swift', Dart: 'dart', Zig: 'zig', Lua: 'lua', Perl: 'pl pm',
+  Go: 'go', Rust: 'rs', Swift: 'swift', Dart: 'dart', Zig: 'zig', Lua: 'lua', Tcl: 'tcl', Perl: 'pl pm',
   R: 'r', Julia: 'jl', Haskell: 'hs', Elixir: 'ex exs', Erlang: 'erl', Clojure: 'clj cljs',
   Shell: 'sh bash zsh fish', PowerShell: 'ps1 psm1', SQL: 'sql', HTML: 'html htm',
   CSS: 'css', SCSS: 'scss', Sass: 'sass', Less: 'less', Markdown: 'md markdown mdx',

@@ -105,13 +105,15 @@ const stats = computed(() => [
       <section class="info">
         <div class="repository">
           <h1>{{ report.repository.name }}</h1>
-          <span v-if="report.analysis.include.length" class="scope">{{ t.scope }}: {{ report.analysis.include.join(', ') }}</span>
-          <span class="branch" :title="t.branchHint(report.repository.branch)" :aria-label="t.branch">
-            <svg width="15" height="17" viewBox="0 0 16 18" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true">
-              <circle cx="4" cy="3" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="4" cy="15" r="2"/>
-              <path d="M4 5v8m8-6c0 5-8 2-8 6"/>
-            </svg>{{ report.repository.branch }}
-          </span>
+          <div class="repository-meta">
+            <span class="branch" :title="t.branchHint(report.repository.branch)" :aria-label="t.branch">
+              <svg width="15" height="17" viewBox="0 0 16 18" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true">
+                <circle cx="4" cy="3" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="4" cy="15" r="2"/>
+                <path d="M4 5v8m8-6c0 5-8 2-8 6"/>
+              </svg>{{ report.repository.branch }}
+            </span>
+            <span v-if="report.analysis.include.length" class="scope">· {{ t.scope }}: {{ report.analysis.include.join(', ') }}</span>
+          </div>
         </div>
         <dl>
           <div v-for="[label, value] in stats" :key="label">

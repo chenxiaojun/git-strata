@@ -6,8 +6,8 @@ import { normal } from '../fixtures/report'
 
 test('语言按文件名优先，扩展名不区分大小写，未知后缀保留', () => {
   expect(['src/a.TSX','a.c','b.cpp','a.py','x.rs','x.go','a.vue','Makefile','ci/Dockerfile',
-    'a/CMakeLists.txt','a.foo','README','.hidden'].map(languageOf)).toEqual([
-    'TypeScript','C','C++','Python','Rust','Go','Vue','Makefile','Dockerfile','CMake','.foo','',''])
+    'a/CMakeLists.txt','a.foo','README','.hidden','a.tcl','a.lua','a.h','a.hpp'].map(languageOf)).toEqual([
+    'TypeScript','C','C++','Python','Rust','Go','Vue','Makefile','Dockerfile','CMake','.foo','','','Tcl','Lua','C','C++'])
 })
 
 function fixture(paths: string[]): StrataReport {

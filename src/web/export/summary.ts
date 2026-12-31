@@ -37,8 +37,11 @@ export function markdownSummary(report: StrataReport, patterns: string[], range:
     adjust(languages, languageOf(path), count)
   })
   const top = (counts: Map<string, number>) => [...counts].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,5)
-  const shares = (counts: Map<string, number>) => top(counts)
+  const shares = (entries: [string, number][]) => entries
     .map(([key,n]) => code(groupLabel(key,t)) + ' ' + percent(n / summary.totalLines)).join(' · ') || t.none
+  const topLanguages = top(new Map([...languages].filter(([key]) => key && !key.startsWith('.'))))
+  const remaining = [...languages].reduce((sum, [key,n]) => sum + (topLanguages.some(([name]) => name === key) ? 0 : n), 0)
+  if (remaining) topLanguages.push(['', remaining])
 
   const full = start === 0 && end === report.snapshots.length-1
   const windowIds = new Set(report.intervals.slice(start,end).flat())
@@ -71,8 +74,8 @@ export function markdownSummary(report: StrataReport, patterns: string[], range:
     '- ' + t.earlyYears + ' ' + (early === null ? '—' : percent(early)),
     '- ' + t.largestJump + ' ' + (jump ? (jump.delta > 0 ? '+' : '') + number(jump.delta) + ' ' + t.lineUnit + ' (' + span(jump.index,jump.index+1) + ')' : '—'),
     '- ' + t.medianAge + ' ' + (age === null ? '—' : number(age) + ' ' + t.ageUnit),
-    '- ' + t.topDirectories + ' · ' + shares(directories),
-    '- ' + t.topLanguages + ' · ' + shares(languages),
+    '- ' + t.topDirectories + ' · ' + shares(top(directories)),
+    '- ' + t.topLanguages + ' · ' + shares(topLanguages),
     '', '### ' + t.hotspots + ' · Top 5', '', ...(files.length ? files : [t.none])
   ].join('\n')
 }

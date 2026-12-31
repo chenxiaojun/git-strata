@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.0 — 2026-12-31
+
+- **Large repositories and Monorepos.** Add repeatable `--include <path>` scope scanning, a shared commit pool in Schema v3 and incremental view projection. The synthetic 10K-path × 36-snapshot browser gate checks exclusion/restoration P95 < 200 ms in all three dimensions. / **大仓与 Monorepo 引擎。** 新增 `--include <path>` 作用域扫描、Schema v3 公共提交池瘦身与增量投影；10K 路径 × 36 片合成夹具门禁校验三种维度的排除/恢复 P95 < 200ms。
+- **Multidimensional strata.** Switch between year, directory and language views, automatically drill one directory level deeper within a single root such as `--include src`, inspect groups in the drawer and export matching PNGs. / **多维地层视图。** 新增按年份 / 按目录 / 按语言切换，`--include` 单根目录自动下钻一级、分组抽屉下钻与 PNG 同步导出。
+- **Clean sharing and investigation.** Export share HTML with excluded paths physically removed, optional commit-title hiding and remote-address removal. Copy a Markdown health summary, open commits on the remote (including `--remote-url` overrides) or copy `git show`. / **洁净分享与排查闭环。** 新增洁净分享 HTML 导出，支持物理剥离已排除路径、隐藏提交标题和剥离远端地址；一键复制 Markdown 体检摘要、Commit 远端直达（含 `--remote-url`）与一键复制 `git show`。
+- Align branch and scope metadata beside the repository title, add Tcl recognition and keep the summary's remaining languages together as a trailing Other. / 标题栏统一分支与范围元信息样式、顺序和基线，补全 Tcl 识别，摘要将剩余语言统一汇总为末尾的 Other。
+
 ## v0.2.4 — 2026-12-30
 
 - Pair the Lines and Percentage views with adaptive vertical ticks. Remove duplicate header metrics, simplify terminology, add interaction hints and hide the default ignore notice when no rules apply. / 纵轴改为对称的「行数 / 占比」两种模式，刻度自适应。精简顶部重复指标，简化术语，补充交互引导，默认忽略规则未生效时隐藏提示。
