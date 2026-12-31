@@ -128,7 +128,7 @@ test('离线范围标签、热点折叠、Merge 计数与每次追加 100 条', 
   await rows.first().click()
   const toggle = page.getByRole('checkbox', { name: '包含 Merge 提交 (2)' })
   await expect(toggle).not.toBeChecked()
-  await expect(page.getByText('关联提交 · 203')).toBeVisible()
+  await expect(page.getByText('关联提交 · 203 · 已隐藏 2 个合并提交')).toBeVisible()
   await toggle.check()
   await expect(page.getByText('关联提交 · 205')).toBeVisible()
   await expect(page.locator('.commit')).toHaveCount(100)

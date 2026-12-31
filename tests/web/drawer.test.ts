@@ -19,7 +19,10 @@ test('Merge 默认排除，主线触发点独立展示，切换重置分页', as
   try {
     expect(root.querySelectorAll('.commit')).toHaveLength(100)
     expect(root.textContent).toContain('Include merges (2)')
-    expect(root.textContent).toContain('Commits · 103')
+    expect(root.querySelector('.linked-commits')!.textContent).toContain('Linked commits · 103')
+    expect(root.querySelector('.linked-commits small')!.textContent).toContain('2 merges hidden')
+    expect(root.textContent!.indexOf(en.attributionComplete)).toBeGreaterThan(-1)
+    expect(root.textContent!.indexOf(en.attributionComplete)).toBeLessThan(root.textContent!.indexOf('Mainline trigger'))
     expect(root.textContent).toContain('Mainline trigger')
     expect(root.textContent).toContain('+12,345')
     expect(root.textContent).not.toContain('Showing')
@@ -31,7 +34,8 @@ test('Merge 默认排除，主线触发点独立展示，切换重置分页', as
     expect(root.querySelector('.more')).toBeNull()
     const toggle = root.querySelector('input')!
     toggle.click(); await nextTick()
-    expect(root.textContent).toContain('Commits · 105')
+    expect(root.textContent).toContain('Linked commits · 105')
+    expect(root.querySelector('.linked-commits small')).toBeNull()
     expect(root.querySelectorAll('.commit')).toHaveLength(100)
     expect(root.querySelectorAll('.commit p')[1].textContent).toBe('revision 103')
   } finally { app.unmount(); root.remove() }

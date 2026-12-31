@@ -1,3 +1,4 @@
+import { release } from 'node:os'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -27,10 +28,20 @@ export async function serve(html: string, port = 0) {
 }
 
 export function openBrowser(url: string) {
-  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer.exe' : 'xdg-open'
-  const child = spawn(command, [url], { stdio: 'ignore', detached: true })
-  const warn = () => console.error('无法自动打开浏览器，请手动访问 ' + url)
-  child.once('error', warn)
-  child.once('exit', code => { if (code) warn() })
-  child.unref()
+  const wsl = process.platform === 'linux' && /microsoft/i.test(release())
+  const commands = process.platform === 'darwin' ? ['open'] : process.platform === 'win32' ? ['explorer.exe']
+    : wsl ? ['wslview', 'explorer.exe'] : ['xdg-open']
+  function launch() {
+    const command = commands.shift()
+    if (!command) return console.error('无法自动打开浏览器，请手动访问 ' + url)
+    const child = spawn(command, [url], { stdio: 'ignore', detached: true })
+    child.once('error', launch)
+    child.once('exit', code => {
+      // WSL 下 Explorer 成功转交 URL 后也可能返回 1。
+      if (code === 0 || (wsl && command === 'explorer.exe' && code === 1)) return
+      launch()
+    })
+    child.unref()
+  }
+  launch()
 }

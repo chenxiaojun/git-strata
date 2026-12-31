@@ -1,7 +1,8 @@
 import { mineralToken } from '../chart/palette'
 import type { Groups } from '../../shared/dimensions'
 import { groupLabel } from '../chart/groups'
-import type { StrataReport } from '../../shared/schema'
+import { history, type SelectionReport } from '../chart/view'
+import { rankings } from './summary'
 import type { Labels } from '../i18n/en'
 import { download } from './html'
 
@@ -21,7 +22,7 @@ function standalone(svg: SVGSVGElement) {
   return copy
 }
 
-export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Labels, groups?: Groups) {
+export async function exportPng(svg: SVGSVGElement, report: SelectionReport, t: Labels, groups?: Groups) {
   const css = getComputedStyle(svg)
   const width = Math.round(svg.viewBox.baseVal.width)
   const height = Math.round(svg.viewBox.baseVal.height)
@@ -29,7 +30,26 @@ export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Lab
   const cell = groups ? Math.min(width - 32, Math.max(110, ...labels.map(s => 42 + s.length * 10))) : 78
   const columns = Math.max(1, Math.floor((width - 32) / cell))
   const rows = Math.ceil(labels.length / columns)
-  const top = 72
+  const { directories, files } = rankings(report, t)
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')!
+  ctx.font = '13px monospace'
+  const details: string[] = []
+  function row(parts: string[]) {
+    let line = ''
+    for (const part of parts) {
+      const next = line ? line + '  /  ' + part : part
+      if (line && ctx.measureText(next).width > width - 32) {
+        details.push(line)
+        line = part
+      } else line = next
+    }
+    details.push(line)
+  }
+  row([t.scope + ' ' + (report.analysis.include.join(', ') || t.allScope), history(report)])
+  row([t.topDirectories, directories])
+  row([t.windowTop, ...(files.length ? files : [t.none])])
+  const top = 72 + details.length * 18
   const footer = 36 + rows * 22
   // 常规海报沿用画布逻辑尺寸，长图例额外换行，保留足够的剖面空间。
   const posterHeight = Math.max(height, top + 200 + footer)
@@ -48,10 +68,8 @@ export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Lab
   image.src = URL.createObjectURL(source)
   try {
     await image.decode()
-    const canvas = document.createElement('canvas')
     canvas.width = width * 2
     canvas.height = posterHeight * 2
-    const ctx = canvas.getContext('2d')!
     ctx.scale(2, 2)
     ctx.fillStyle = css.getPropertyValue('--paper')
     ctx.fillRect(0, 0, width, posterHeight)
@@ -64,6 +82,7 @@ export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Lab
       t.commits + ' ' + report.summary.commitCount.toLocaleString(t.locale), svg.dataset.mode ?? t.lineCount]
     if (report.analysis.ignoreRevs.count > 0) meta.push(t.ignored(report.analysis.ignoreRevs.count))
     ctx.fillText(meta.join('  /  '), 16, 57, width - 32)
+    details.forEach((line, i) => ctx.fillText(line, 16, 75 + 18 * i, width - 32))
     ctx.fillText(groups ? t.group[groups.dimension] : t.cohorts, 16, posterHeight - footer + 12)
     labels.forEach((label, i) => {
       const x = 16 + (i % columns) * cell

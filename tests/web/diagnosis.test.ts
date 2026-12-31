@@ -80,3 +80,9 @@ test('归因覆盖状态矩阵 EN/ZH、限制、进度及候选保留', async ()
     } finally { app.unmount() }
   }
 })
+
+test('单年历史不重复累计，未来写入年份不能推高早期上限', () => {
+  const s = { ...normal.snapshots[0], effectiveTime: Date.UTC(2025,0,8)/1000, totalLines: 100 }
+  expect(diagnose([{ ...s, cohortLines: { 2025: 100 } }])).toMatchObject({ earlyYears: [2025], early: 1 })
+  expect(diagnose([{ ...s, cohortLines: { 2025: 70, 2026: 30 } }])).toMatchObject({ earlyYears: [2025], early: .7, future: true })
+})

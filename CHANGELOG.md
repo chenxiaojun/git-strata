@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.1 — 2026-12-31
+
+- Align surviving lines, commit counts, directory shares and the five most changed files across the page, PNG, Markdown and reopened HTML. / 统一页面、PNG、Markdown 和重开 HTML 的存活行数、提交数、目录占比与选区修改次数前五。
+- Add a one-click external sharing preset and show which data remains. Record redactions across exports. Markdown lists only the number of exclusion rules. / 对外分享可一键全选脱敏，导出前提示保留内容，重开后显示实际脱敏项。Markdown 仅列排除规则数量。
+- Show exact dates for short ranges and include scope and UTC dates in PNGs. Limit early years to observed history, label hidden merges and mark remote links. / 短时间窗精确到日，PNG 标明范围和 UTC 日期。早期代码年份限定在实际历史内，抽屉标明隐藏的合并提交数和远端链接。
+- Group sharing actions on narrow screens and add touch hints. Move exclusion diagnostics to `--verbose` and fall back to Explorer on WSL2. / 窄屏收拢分享入口，触屏提示改为点按。排除采样明细移至 `--verbose`，WSL2 可回退到 Explorer 打开预览。
+
 ## v0.4.0 — 2026-12-31
 
 - **Interval-boundary incremental blame.** Use `prevSha..currSha` with a 4-byte-per-line origin index; boundaries other than `prevSha` automatically fall back to segmented `-L` or full blame, matching full results 100%. / **区间边界增量 blame 引擎。** 使用 `prevSha..currSha` 与每行 4 字节来源索引表；非 `prevSha` 边界自动分段 `-L` 或全量回退，与全量结果 100% 一致。

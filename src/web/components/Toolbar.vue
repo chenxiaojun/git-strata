@@ -1,17 +1,37 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import CopyButton from './CopyButton.vue'
 import type { ShareOptions } from '../export/share'
 import type { Labels } from '../i18n/en'
 
 const props = defineProps<{
-  summary: () => string; sanitized?: boolean; remote: boolean; excluded: boolean
+  summary: () => string; sanitized?: boolean; redactions?: ShareOptions; titles: boolean; remote: boolean; excluded: boolean
   t: Labels; sample: boolean; html: boolean; png: boolean
 }>()
 const emit = defineEmits<{ save: [format: 'html' | 'png', options?: ShareOptions] }>()
+const expanded = ref(false)
+const toggle = ref<HTMLButtonElement>()
+function collapse() {
+  if (!expanded.value) return
+  expanded.value = false
+  toggle.value?.focus()
+}
 const opened = ref(false)
 const dialog = ref<HTMLDialogElement>()
 const options = ref<ShareOptions>({ trim: false, hideTitles: false, hideRemote: false })
+const badge = computed(() => {
+  const { redactions: actions, t } = props
+  return actions ? [actions.trim && t.trimmed, actions.hideTitles && t.titlesHidden,
+    actions.hideRemote && t.remoteHidden].filter(Boolean).join(' · ') : t.sanitized
+})
+const retained = computed(() => [
+  props.excluded && !options.value.trim && props.t.keptPaths,
+  props.titles && !options.value.hideTitles && props.t.keptTitles,
+  props.remote && !options.value.hideRemote && props.t.keptRemote
+].filter(Boolean).join(' · '))
+function externalShare() {
+  options.value = { trim: props.excluded, hideTitles: props.titles, hideRemote: props.remote }
+}
 async function open() {
   options.value = { trim: props.excluded, hideTitles: false, hideRemote: false }
   opened.value = true
@@ -37,8 +57,12 @@ const chinese = defineModel<boolean>('chinese', { required: true })
         git-strata
       </div>
       <span v-if="sample" class="sample">{{ t.sample }}</span>
-      <span v-if="sanitized" class="sample sanitized">{{ t.sanitized }}</span>
-      <div class="exports">
+      <span v-if="sanitized" class="sample sanitized">{{ badge }}</span>
+      <button ref="toggle" class="share-toggle" aria-controls="exports" :aria-expanded="expanded"
+        @click="expanded = !expanded" @keydown.esc="collapse">
+        {{ t.shareMenu }} <span aria-hidden="true">{{ expanded ? '▴' : '▾' }}</span>
+      </button>
+      <div id="exports" class="exports" :class="{ expanded }" @keydown.esc="collapse">
         <CopyButton :t="t" :text="summary" :label="t.copySummary"/>
         <button class="png" :disabled="!png" @click="$emit('save', 'png')">{{ t.png }}</button>
         <button class="html" aria-haspopup="dialog" :disabled="!html" @click="open">{{ t.html }}</button>
@@ -46,9 +70,14 @@ const chinese = defineModel<boolean>('chinese', { required: true })
       <dialog v-if="opened" ref="dialog" @close="opened = false" class="share" aria-labelledby="share-title" @click.self="dialog?.close()">
         <form @submit.prevent="download">
           <h2 id="share-title">{{ t.html }}<button type="button" :aria-label="t.close" @click="dialog?.close()">×</button></h2>
+          <button type="button" class="preset" @click="externalShare">{{ t.externalShare }}</button>
           <label><input v-model="options.trim" type="checkbox" :disabled="!excluded"> {{ t.trim }}</label>
-          <label><input v-model="options.hideTitles" type="checkbox"> {{ t.hideTitles }}</label>
+          <label><input v-model="options.hideTitles" type="checkbox" :disabled="!titles"> {{ t.hideTitles }}</label>
           <label v-if="remote"><input v-model="options.hideRemote" type="checkbox"> {{ t.hideRemote }}</label>
+          <div aria-live="polite">
+            <p v-if="retained">{{ t.retainedData }} {{ retained }}</p>
+            <p>{{ t.timelineKept }}</p>
+          </div>
           <button class="download">{{ t.download }}</button>
         </form>
       </dialog>
@@ -66,7 +95,9 @@ const chinese = defineModel<boolean>('chinese', { required: true })
 </template>
 
 <style scoped>
-.share { padding: 0; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; }
+.preset { border: 1px solid var(--rule); }
+.share p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.share { width: min(420px, 94vw); padding: 0; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; }
 .share::backdrop { background: #14141266; }
 .share form { display: grid; gap: 14px; padding: 16px 24px 24px; }
 .share h2 { justify-content: space-between; }

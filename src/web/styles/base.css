@@ -82,6 +82,7 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
   .sample { order: 1; width: 100%; border: none; padding: 0; }
   .frame { height: 350px; }
 }
+.share-toggle { display: none; }
 .exports { display: flex; margin-left: auto; gap: 8px; }
 .exports button { padding: 0 14px; border: 1px solid var(--ink); }
 .exports .html { background: var(--ink); color: var(--paper); }
@@ -156,3 +157,18 @@ button:disabled { opacity: .5; cursor: default; }
 .chart-controls button { white-space: nowrap; }
 .legend span { max-width: 100%; overflow-wrap: anywhere; }
 .legend i { flex-shrink: 0; }
+.leaders summary { cursor: pointer; color: var(--accent); }
+.leaders { padding-block: 6px; font: 13px/1.7 var(--mono); overflow-wrap: anywhere; }
+.sanitized { text-transform: none; letter-spacing: normal; text-wrap: balance; }
+@media (max-width: 450px) {
+  .share-toggle { display: flex; margin-left: auto; gap: 4px; font-size: 12px; border: 1px solid var(--rule); }
+  .tools { column-gap: 6px; }
+  .wordmark { font-size: 16px; gap: 4px; }
+  .wordmark svg { width: 22px; }
+  .tools .language { margin-left: 0; gap: 4px; }
+  .exports:not(.expanded) { display: none; }
+  .exports { gap: 6px; flex-wrap: wrap; }
+  .exports textarea { width: 100%; }
+  .exports button { font-size: 12px; flex: 1 1 auto; }
+  .sanitized { line-height: 1.6; }
+}

@@ -4,14 +4,15 @@ See how many lines from each year survived in your Git history, then click a lay
 
 [简体中文](README.zh-CN.md)
 
-With Node.js 22+ and Git, run either command inside a local repository once the package is available on npm.
+Run these commands inside a local repository with Node.js 22+ and Git installed.
 
 ```sh
 npx git-strata
 npx git-strata --out strata.html
+npx git-strata --include src --out strata-src.html
 ```
 
-The first command opens a local preview. Press Ctrl+C to stop it. The second writes one interactive HTML file and exits. To run from source, follow [Development](#development).
+The first command opens a local preview. Press Ctrl+C to stop it. The second saves an interactive HTML report. If your repository has a `src/` directory, the third saves a report limited to that directory. To run from source, follow [Development](#development).
 
 ![Geological Survey Atlas showing the nvm repository from 2010 to 2025](assets/light.png)
 
@@ -21,8 +22,8 @@ The **Geological Survey Atlas** starts in English. Switch to Chinese or the **Da
 
 - **Follow a year.** Time runs left to right. Each band's thickness counts lines attributed to that year at the selected snapshot. Hover for exact counts. Click a band for the top 10 directories and files and the associated commits.
 - **Change dimensions.** Switch between year, directory and language layers. A single directory root (for example `--include src`) expands one level deeper; click a group to inspect its files. PNG export follows the current view.
-- **Share findings.** Copy a Markdown health summary for the current time range and exclusions. In the drawer, open a commit on its remote or copy its `git show` command.
-- **Inspect a fault.** Click a dashed marker for the before/after totals, effective days, protected base, thresholds and source coverage. Adjacent changes in the same direction within 14 days share a marker; their individual intervals remain navigable. See the compound rule below.
+- **Share findings.** The Markdown history summary lists the number of exclusion rules and omits their paths. It uses the same date range, surviving lines, commit count, directory shares and five most changed files as the report and PNG. On narrow screens, open **Share report** for copy and export actions.
+- **Inspect a fault.** Click a dashed marker for the before/after totals, effective days, protected base, thresholds and source coverage. Adjacent changes in the same direction within 14 days share a marker; their individual intervals remain navigable. See the compound rule below. The drawer shows linked commits and counts hidden merges. Open a remote commit via its ↗ link or copy its `git show` command.
 - **Find repeated edits.** Hotspots rank in the top 5% of files by first-parent modifications and have at least five edits. Ties qualify. Creation adds no edit. Detected renames carry the count forward. A pure rename adds no edit.
 - **Take it offline.** Open the HTML directly with `file://`. Drill down, switch languages and themes, save another HTML copy or export a 2× PNG of the chart. Empty reports still support HTML export.
 
@@ -32,7 +33,11 @@ The **Geological Survey Atlas** starts in English. Switch to Chinese or the **Da
 
 git-strata samples the first-parent timeline at evenly spaced times using UTC committer dates. Several times can resolve to one commit. At each snapshot, `git blame --incremental` attributes surviving lines to their original author year in UTC. Files untouched throughout the interval reuse their previous counts. A changed, renamed or recreated file is analyzed again even if its final contents match.
 
-The incremental engine uses `prevSha..currSha` and a 4-byte-per-line origin index. Boundaries other than `prevSha` automatically fall back to segmented `-L` or full blame to match full results. Buffer-batch streaming reduces parsing overhead; blame and source-attribution `diff-tree` queries use bounded concurrency. Redis end-to-end measurement (36 snapshots, 4 CPUs, no cache): **379.20s → 68.86s (5.51× faster)**.
+The header counts distinct first-parent commits touching visible paths, including the starting commit and subsequent intervals. Directory shares use surviving lines at the final snapshot. The five most changed files in the selected range are listed separately from full-history hotspots.
+
+The incremental engine uses `prevSha..currSha` and a 4-byte-per-line origin index. Boundaries other than `prevSha` automatically fall back to segmented `-L` or full blame to match full results. Buffer-batch streaming reduces parsing overhead; blame and source-attribution `diff-tree` queries use bounded concurrency.
+
+The recorded Redis end-to-end benchmark went from **379.20s to 68.86s (5.51× faster)**. To reproduce the workload, use `redis` at commit `2c5cf6da` on 4 vCPUs with 36 snapshots (`--slices 36 --no-cache`). Timings vary with hardware and repository history.
 
 Comments, blank lines and documentation count. The analysis skips binary files, common lockfiles, `.cache/` and `.helm/**/cache/` directories at any depth, `*.min.js`, `*.map` and files under `node_modules/`, `vendor/`, `dist/` and `build/`. A shallow clone shows a warning because earlier history may be missing. Partial clones are rejected to avoid fetching objects.
 
@@ -52,7 +57,7 @@ Coverage states are explicit: `complete` means investigation finished (possibly 
 
 ## JSON v3 and cache compatibility
 
-Version 0.3.0 emits `schemaVersion: 3`. A shared `commits` pool holds commit metadata; snapshot drilldowns, origins, intervals, touches and modification records reference its indices. `paths`, `states` and per-path `events` encode recoverable history. Consumers of older schemas must migrate; dictionary indices are not commit IDs and partial attribution is not a complete source list.
+JSON reports use `schemaVersion: 3`. A shared `commits` pool holds commit metadata; snapshot drilldowns, origins, intervals, touches and modification records reference its indices. `paths`, `states` and per-path `events` encode recoverable history. Consumers of older schemas must migrate; dictionary indices are not commit IDs and partial attribution is not a complete source list.
 
 Cache schema/algorithm versions are 3 and filter version is 4. Older caches are automatically ignored and recomputed. Include/exclude scopes and ignore-revision options participate in the cache key. A cache hit reuses the report without a fresh source investigation.
 
@@ -72,6 +77,7 @@ Cache schema/algorithm versions are 3 and filter version is 4. Older caches are 
 | `--no-incremental` | Use full blame instead of the incremental engine; combine with `--no-cache` for comparisons. |
 | `--port <port>` | Bind a specific port from 1 to 65535. Otherwise choose a free port. |
 | `--no-open` | Print the preview URL without opening a browser. |
+| `--verbose` | Print exclusion details for the final snapshot and sampled peaks to stderr. |
 | `--out <file.html>` | Write an offline report in an existing directory and skip the server. |
 | `--force`, `-f` | Allow `--out` to overwrite an existing file. |
 | `--exclude <glob>` | Repeat to exclude relative paths; quote globs to prevent shell expansion (for example `--exclude 'generated/**'`). |
@@ -83,7 +89,9 @@ Cache schema/algorithm versions are 3 and filter version is 4. Older caches are 
 
 Analysis reads committed history without switching branches, staging changes or uploading data. Local edits are excluded. The preview listens only on `127.0.0.1`. After installation, analysis and viewing work offline.
 
-The tool writes its cache under `os.tmpdir()/git-strata-cache/` and exports to paths you choose. Reports and caches omit source files, full diffs, author email fields and absolute repository and cache paths. **Review before sharing.** Repository and branch names, relative paths, commit IDs, subjects and a remote commit URL may be present. View exclusions remain recoverable in ordinary reports. In Export HTML, choose physical removal of excluded paths (selected by default when exclusions exist), hide commit titles and remove the remote address to create a sanitized share. These settings are independent; hiding titles and removing the remote are opt-in. Retained names, paths and commit IDs still need review.
+The tool writes its cache under `os.tmpdir()/git-strata-cache/` and exports to paths you choose. Reports and caches omit source files, full diffs, author email fields and absolute repository and cache paths. **Review before sharing.** Repository and branch names, relative paths, commit IDs, subjects and a remote commit URL may be present.
+
+View exclusions remain recoverable in ordinary reports. In **Export HTML**, choose **Share externally** to remove excluded paths permanently and hide commit titles and the remote URL. You can select each option independently. Only path removal is selected by default when exclusions exist. The time range filters the view and recipients can reset it to see the full timeline. Review retained names, paths and commit IDs before sharing.
 
 ## Development
 
@@ -110,8 +118,6 @@ npm pack --dry-run
 Use `pnpm run dev:web` for the sample UI. Run `pnpm run bench` twice on the same revision and check `cacheHit` to distinguish a fresh analysis from a cached one. The fixture benchmark creates a deterministic temporary repository with 1,001 mainline commits and 1,000 paths (one commit per UTC day), and measures cold/warm runs; add `--no-cache` for a fresh-only measurement. Build first: benchmark output includes phase times, event counts, exclusion statistics, source coverage, JSON / injected HTML bytes and drilldown / commit size shares. `analysisMs` includes exclusion and attribution time. Linux RSS sampling may miss short-lived Git subprocesses.
 
 The browser performance tests use a deterministic 10,000-path × 36-snapshot report in year, directory and language views. After three warmups, they record at least 30 samples per interaction, device/Chromium details and p50/p95/max. Exclusion and restoration P95 must stay below 200 ms; parsing, first readiness and HTML export are measured separately. This synthetic browser gate and the Redis CLI measurement above cover different workloads.
-
-README images currently use relative `assets/light.png` and `assets/dark.png` paths. npm rendering depends on repository URL rewriting; before release, verify the package page. If images fail, the minimal change is to use absolute raw image URLs derived from the existing `package.json` repository and the release commit. No unverified external image URL is supplied here.
 
 ## License
 

@@ -23,7 +23,7 @@ const cacheSources = (intervals: number[]) => intervals.map(interval => ({
   <section class="diagnosis">
     <div class="metrics">
       <button :disabled="diagnosis.early === null" :title="t.earlyHint" @click="$emit('metric','early')">
-        <span>{{ t.earlyYears }}<template v-if="diagnosis.first !== undefined"> · {{ diagnosis.first }}–{{ diagnosis.first + 1 }}</template></span>
+        <span>{{ t.earlyYears }}<template v-if="diagnosis.earlyYears.length"> · {{ diagnosis.earlyYears.join('–') }}</template></span>
         <b>{{ diagnosis.early === null ? '—' : (diagnosis.early*100).toFixed(1)+'%' }}</b>
       </button>
       <button :disabled="!diagnosis.jump" :title="t.jumpHint" @click="$emit('jump')">

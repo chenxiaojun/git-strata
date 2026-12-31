@@ -48,16 +48,20 @@ export function adjust(counts: Map<string, number>, key: string, delta: number) 
   else counts.delete(key)
 }
 
-export function groupLayers(slices: ReturnType<typeof groupCounts>[], dimension: GroupDimension): Groups {
+export function singleRoot(slices: ReturnType<typeof groupCounts>[]) {
   const roots = new Set<string>()
-  if (dimension === 'directory') for (const slice of slices) {
+  for (const slice of slices) {
     for (const key of slice.directory.keys()) {
       roots.add(key)
       if (roots.size > 1) break
     }
     if (roots.size > 1) break
   }
-  const nested = roots.size === 1 && !roots.has('.')
+  return roots.size === 1 && !roots.has('.')
+}
+
+export function groupLayers(slices: ReturnType<typeof groupCounts>[], dimension: GroupDimension): Groups {
+  const nested = dimension === 'directory' && singleRoot(slices)
   const counts = slices.map(s => s[nested ? 'nested' : dimension])
   const peaks = new Map<string, number>()
   for (const slice of counts) for (const [key, n] of slice) {

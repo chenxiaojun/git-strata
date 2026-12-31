@@ -23,6 +23,7 @@ Options:
   --respect-ignore-revs    Apply committed lists from local blame.ignoreRevsFile
                            configuration (default: disabled).
   --no-cache              Disable cache reads and writes (default: cache enabled).
+  --verbose               Show exclusion sampling details on stderr.
   --no-open               Do not open the browser (default: open browser).
   --port <port>           Preview port, 1–65535 (default: a free port).
   --out <file.html>       Export offline HTML instead of serving (default: none).
@@ -60,6 +61,7 @@ export function args(argv: string[]) {
       branch: { type: 'string' },
       'pick-branch': { type: 'boolean' },
       'no-cache': { type: 'boolean' },
+      verbose: { type: 'boolean' },
       'no-open': { type: 'boolean' },
       port: { type: 'string' },
       out: { type: 'string' },
@@ -83,6 +85,6 @@ export function args(argv: string[]) {
     incremental: !values['no-incremental'],
     slices: informational ? 36 : positive(values.slices, 'slices'),
     include: values.include ?? [], exclude: values.exclude ?? [], respectIgnoreRevs: !!values['respect-ignore-revs'],
-    json: values.json, cache: !values['no-cache'], out: values.out, force: !!values.force, port, open: !values['no-open']
+    verbose: !!values.verbose, json: values.json, cache: !values['no-cache'], out: values.out, force: !!values.force, port, open: !values['no-open']
   }
 }

@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, nextTick, watch, onUnmounted, watchEffect } 
 import type { StrataReport } from '../shared/schema'
 import type { Selection } from './chart/geometry'
 import type { Preferences } from '../shared/html'
-import { markdownSummary } from './export/summary'
+import { markdownSummary, rankings } from './export/summary'
 import type { ShareOptions } from './export/share'
 import { exportHtml } from './export/html'
 import { exportPng } from './export/png'
@@ -16,7 +16,7 @@ import Toolbar from './components/Toolbar.vue'
 import StrataChart from './components/StrataChart.vue'
 import { createProjection } from '../shared/projection'
 import { pathPattern } from '../shared/exclusions'
-import { windowReport, command, type Range } from './chart/view'
+import { selection, command, type Range } from './chart/view'
 import { diagnose } from './chart/diagnosis'
 import { en } from './i18n/en'
 import { zh } from './i18n/zh'
@@ -37,7 +37,7 @@ const dimension = ref(props.preferences?.dimension ?? 'year')
 const project = createProjection(original.value)
 const projected = computed(() => project(patterns.value))
 const expanded = ref(false)
-const report = computed(() => windowReport(projected.value, range.value))
+const report = computed(() => selection(projected.value, range.value, patterns.value, project))
 const groups = computed(() => {
   // 先应用排除集合，再读取同一索引的区间计数。
   if (dimension.value === 'year' || !projected.value.paths.length) return
@@ -66,7 +66,7 @@ function restore(pattern?: string) {
 }
 function lastLayer(mode?: string) {
   const snap = report.value.snapshots.at(-1)
-  if (snap) select({ kind: 'summary', sha: snap.sha, years: mode === 'early' && diagnosis.value.first !== undefined ? [diagnosis.value.first, diagnosis.value.first+1] : undefined, distribution: mode === 'age' })
+  if (snap) select({ kind: 'summary', sha: snap.sha, years: mode === 'early' ? diagnosis.value.earlyYears : undefined, distribution: mode === 'age' })
 }
 
 const sheet = ref<HTMLElement>()
@@ -76,7 +76,7 @@ function select(selection: Selection) {
   selected.value = selection
   emit('select', selection)
 }
-const summaryText = () => markdownSummary(projected.value, patterns.value, range.value, t.value)
+const summaryText = () => markdownSummary(report.value, patterns.value, t.value)
 async function save(format: 'html' | 'png', options?: ShareOptions) {
   failed.value = false
   try {
@@ -89,6 +89,7 @@ async function save(format: 'html' | 'png', options?: ShareOptions) {
 }
 const t = computed(() => chinese.value ? zh : en)
 watchEffect(() => { document.documentElement.lang = t.value.locale })
+const leaders = computed(() => rankings(report.value, t.value))
 const stats = computed(() => [
   [t.value.commits, report.value.summary.commitCount],
   [t.value.files, report.value.summary.fileCount]
@@ -98,7 +99,7 @@ const stats = computed(() => [
 <template>
   <div ref="sheet" class="sheet" :data-theme="dark ? 'dark' : 'light'">
     <Toolbar v-model:dark="dark" v-model:chinese="chinese" :t="t" :sample="!!sample"
-      :summary="summaryText" :sanitized="original.sanitized" :remote="!!original.repository.remoteUrl"
+      :summary="summaryText" :sanitized="original.sanitized" :redactions="original.redactions" :titles="original.commits.some(c => c.subject)" :remote="!!original.repository.remoteUrl"
       :excluded="!!(patterns.length || original.analysis.exclude.length)" :png="report.snapshots.some(s => s.totalLines > 0)" :html="!!shell" @save="save"/>
     <main class="wrap">
       <p v-if="failed" role="alert" class="warning">{{ t.failure }}</p>
@@ -130,6 +131,11 @@ const stats = computed(() => [
           </div>
         </dl>
       </section>
+      <details v-if="original.touches || original.paths.length" class="leaders">
+        <summary><span>{{ t.topDirectories }} · {{ leaders.directories }}</span> / {{ t.windowTop }}</summary>
+        <p v-for="file in leaders.files" :key="file">{{ file }}</p>
+        <p v-if="!leaders.files.length">{{ t.none }}</p>
+      </details>
       <p v-if="report.repository.shallow" class="warning">{{ t.shallow }}</p>
       <DiagnosisBar :report="report" :original="original" :chinese="chinese" :t="t" :diagnosis="diagnosis" @metric="lastLayer" @jump="select({ kind: 'fault', from: report.snapshots[diagnosis.jump!.index].sha, to: report.snapshots[diagnosis.jump!.index+1].sha })"/>
       <ExclusionBar :patterns="patterns" :t="t" :cli="cli" @restore="restore" @clear="restore()"/>
@@ -148,7 +154,7 @@ const stats = computed(() => [
         <TimeRange v-if="original.snapshots.length > 2" v-model="range" :snapshots="original.snapshots" :t="t"/>
       </StrataChart>
       <section v-if="report.hotspots.length" class="hotspots">
-        <h2>{{ t.hotspots }} · {{ report.hotspots.length }}</h2>
+        <h2>{{ t.fullHotspots }} · {{ report.hotspots.length }}</h2>
         <button v-for="item in expanded ? report.hotspots : report.hotspots.slice(0, 20)" :key="item.path" @click="select({ kind: 'hotspot', path: item.path })">
           <code>{{ item.path }}</code><span>{{ t.changes }} · {{ item.count }} ↗</span>
         </button>
