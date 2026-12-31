@@ -15,7 +15,7 @@ export async function history(git: Git, sha: string) {
     const [refs, author, time, ...title] = line.split('\t')
     const [id, ...ancestors] = refs.trim().split(' ')
     if (ancestors.length > 1) parents.set(id, ancestors)
-    const commit = { sha: id, merge: ancestors.length > 1, authorYear: year(+author), committedAt: +time, subject: title.join('\t') }
+    const commit = { sha: id, merge: ancestors.length > 1, authoredAt: +author, authorYear: year(+author), committedAt: +time, subject: title.join('\t') }
     commits.push(commit)
     if (id === next) {
       main.push(commit)

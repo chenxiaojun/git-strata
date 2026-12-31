@@ -13,18 +13,32 @@ for (const [name, extensions] of Object.entries({
   Shell: 'sh bash zsh fish', PowerShell: 'ps1 psm1', SQL: 'sql', HTML: 'html htm',
   CSS: 'css', SCSS: 'scss', Sass: 'sass', Less: 'less', Markdown: 'md markdown mdx',
   JSON: 'json jsonc jsonl', YAML: 'yaml yml', TOML: 'toml', XML: 'xml', SVG: 'svg',
-  Text: 'txt', CMake: 'cmake', Makefile: 'mk', Dockerfile: 'dockerfile', Gradle: 'gradle',
+  Build: 'mk mak cmake in ac am m4 dockerfile gradle vcxproj csproj sln',
+  Config: 'conf cfg ini env properties gitignore gitattributes editorconfig dockerignore npmignore',
+  Text: 'txt rst',
   GraphQL: 'graphql gql', Protobuf: 'proto', Terraform: 'tf', TeX: 'tex'
 })) for (const ext of extensions.split(' ')) languages.set(ext, name)
 
-// 空键保留给“其他”，不会与实际目录名称冲突。
 export function languageOf(path: string) {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-  if (name === 'cmakelists.txt') return 'CMake'
-  if (name === 'makefile' || name === 'gnumakefile') return 'Makefile'
-  if (name === 'dockerfile' || name.startsWith('dockerfile.')) return 'Dockerfile'
+  if (/^(?:gnumakefile|makefile|dockerfile|configure|cmakelists\.txt|build|workspace)$/.test(name)
+    || /^(?:dockerfile|makefile)\./.test(name) || name.endsWith('.gradle.kts')) return 'Build'
+  if (/^(?:readme|license|licence|copying|authors|notice|changelog)$/.test(name)) return 'Text'
+  if (name.startsWith('.env.')) return 'Config'
   const dot = name.lastIndexOf('.')
-  return dot > 0 && dot < name.length - 1 ? languages.get(name.slice(dot + 1)) ?? name.slice(dot) : ''
+  if (dot < 0) return ''
+  const language = languages.get(name.slice(dot + 1))
+  return dot > 0 || language === 'Config' ? language ?? '' : ''
+}
+
+// 未识别后缀仅用于拆解“其他”，不参与独立图层排名。
+export function languageMember(path: string) {
+  return languageOf(path) || path.match(/[^/.](\.[a-z0-9_+-]{1,24})$/i)?.[1].toLowerCase() || ''
+}
+
+export function otherLeaders(counts: Map<string, number>, top: string[]) {
+  return [...counts].filter(([key]) => !top.includes(key))
+    .sort(([a,x],[b,y]) => y - x || (a < b ? -1 : 1)).slice(0,3)
 }
 
 export function directoryOf(path: string, nested = false) {
@@ -35,7 +49,7 @@ export function directoryOf(path: string, nested = false) {
 }
 
 export function groupOf(path: string, scope: GroupScope) {
-  return scope.dimension === 'directory' ? directoryOf(path, scope.nested) : languageOf(path)
+  return scope.dimension === 'directory' ? directoryOf(path, scope.nested) : languageMember(path)
 }
 
 export function groupCounts() {
@@ -67,7 +81,7 @@ export function groupLayers(slices: ReturnType<typeof groupCounts>[], dimension:
   for (const slice of counts) for (const [key, n] of slice) {
     if (n > (peaks.get(key) ?? 0)) peaks.set(key, n)
   }
-  const top = [...peaks.keys()].filter(Boolean).sort((a,b) => peaks.get(b)! - peaks.get(a)! || (a < b ? -1 : 1)).slice(0, 8)
+  const top = [...peaks.keys()].filter(key => key && (dimension !== 'language' || !key.startsWith('.'))).sort((a,b) => peaks.get(b)! - peaks.get(a)! || (a < b ? -1 : 1)).slice(0, 8)
   const keys = peaks.size > top.length ? [...top, ''] : top
   const lines = counts.map(slice => {
     const values = top.map(key => slice.get(key) ?? 0)

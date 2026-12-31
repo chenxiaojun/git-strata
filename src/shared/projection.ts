@@ -1,8 +1,32 @@
-import { adjust, directoryOf, groupCounts, groupLayers, singleRoot, languageOf, type GroupDimension } from './dimensions.js'
+import { adjust, directoryOf, groupCounts, groupLayers, singleRoot, languageMember, otherLeaders, type GroupDimension } from './dimensions.js'
 import type { Attribution, Counts, PathState, Ranking, Snapshot, StrataReport } from './schema.js'
 import { detect, groupFaults } from './fault-policy.js'
 import { exclusions } from './exclusions.js'
 import { noiseAt, type LargeFile } from './noise.js'
+
+function changeDirectories() {
+  return { lines: new Map<string, number>(), paths: new Map<string, number>() }
+}
+
+function addChange(dirs: ReturnType<typeof changeDirectories>, path: string, delta: number, sign: number) {
+  if (!delta) return
+  addDirectories(dirs.lines, path, sign * delta)
+  addDirectories(dirs.paths, path, sign)
+}
+
+// 子目录覆盖父目录全部变动文件才折叠。只比较净行数会误合并增删相抵的分支。
+export function rankChanges(files: Map<string, number>, index?: ReturnType<typeof changeDirectories>): Ranking {
+  const dirs = index ?? changeDirectories()
+  if (!index) for (const [path, delta] of files) addChange(dirs, path, delta, 1)
+  const visible = new Map(dirs.lines)
+  for (const [dir, count] of dirs.paths) {
+    const slash = dir.lastIndexOf('/')
+    if (!count || slash < 0) continue
+    const parent = dir.slice(0, slash)
+    if (dirs.paths.get(parent) === count) visible.delete(parent)
+  }
+  return ranking(files, visible)
+}
 
 export function rank(files: Map<string, number>): Ranking {
   const dirs = new Map<string, number>()
@@ -89,7 +113,7 @@ export function project(report: StrataReport, patterns: string[] = []): StrataRe
       if (state) active.set(id, state)
       else active.delete(id)
     }
-    return { ...snapshot(report, i, active), rankChanges: () => rank(deltas) }
+    return { ...snapshot(report, i, active), rankChanges: () => rankChanges(deltas) }
   })
 }
 
@@ -135,13 +159,13 @@ type YearGroup = {
 export function createProjection(report: StrataReport) {
   const slices = report.snapshots.map(() => ({
     groups: groupCounts(), fileCount: 0, totalLines: 0, years: new Map<number, YearGroup>(),
-    large: new Map<number, LargeFile>(), deltaDirs: new Map<string, number>(), deltas: new Map<string, number>()
+    large: new Map<number, LargeFile>(), deltaDirs: changeDirectories(), deltas: new Map<string, number>()
   }))
   const hidden = new Set<number>()
 
   function apply(id: number, sign: 1 | -1) {
     const path = report.paths[id], events = report.events[id]
-    const root = directoryOf(path), nested = directoryOf(path, true), language = languageOf(path)
+    const root = directoryOf(path), nested = directoryOf(path, true), language = languageMember(path)
     let previous = 0
     for (let k = 0; k < events.length; k++) {
       const [start, key] = events[k]
@@ -149,7 +173,7 @@ export function createProjection(report: StrataReport) {
       const lines = total(state)
       if (start && lines !== previous) {
         const { deltas, deltaDirs } = slices[start]
-        addDirectories(deltaDirs, path, sign * (lines - previous))
+        addChange(deltaDirs, path, lines - previous, sign)
         if (sign > 0) deltas.set(path, lines - previous)
         else deltas.delete(path)
       }
@@ -210,7 +234,7 @@ export function createProjection(report: StrataReport) {
         drilldown[year] = { ...ranking(group.files, group.directories), commits: [...group.origins.keys()].sort((a,b) => a-b) }
       }
       return { value: { ...report.snapshots[i], fileCount, totalLines, cohortLines, drilldown },
-        large: [...large.values()], rankChanges: () => ranking(deltas, deltaDirs) }
+        large: [...large.values()], rankChanges: () => rankChanges(deltas, deltaDirs) }
     })
   }
   function groups(dimension: GroupDimension, [start, end]: [number, number]) {
@@ -219,7 +243,9 @@ export function createProjection(report: StrataReport) {
   function totals([start, end]: [number, number]) {
     const window = slices.slice(start, end + 1).map(s => s.groups)
     const last = window.at(-1) ?? groupCounts()
-    return { directories: singleRoot(window) ? last.nested : last.directory, languages: last.language }
+    const languageGroups = groupLayers(window, 'language')
+    return { directories: singleRoot(window) ? last.nested : last.directory, languageGroups,
+      otherLanguages: otherLeaders(last.language, languageGroups.top) }
   }
   return Object.assign(update, { groups, totals })
 }
@@ -238,11 +264,11 @@ export function activity(report: StrataReport, [start, end]: [number, number], p
   for (const row of report.touches ?? []) {
     if (!exclude(row.path)) for (const id of row.commits) if (visible(id)) touched.add(id)
   }
-  const changes = new Map<string, number>()
+  const changes = new Map<string, number[]>()
   for (const row of report.modifications ?? report.hotspots) {
     if (exclude(row.path)) continue
-    const count = ids ? row.commits.filter(visible).length : row.commits.length
-    if (count) changes.set(row.path, count)
+    const commits = ids ? row.commits.filter(visible) : row.commits
+    if (commits.length) changes.set(row.path, commits)
   }
   return { commitCount: report.touches ? touched.size : ids?.size ?? report.summary.commitCount, changes }
 }

@@ -2,17 +2,17 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import type { StrataReport } from '../../shared/schema'
 import type { Selection } from '../chart/geometry'
-import { month } from '../chart/view'
+import { month, lastChange, type SelectionReport } from '../chart/view'
 import { exclusions, pathPattern } from '../../shared/exclusions'
-import { adjust, groupOf } from '../../shared/dimensions'
+import { adjust, groupOf, otherLeaders } from '../../shared/dimensions'
 import { groupLabel } from '../chart/groups'
-import { rank } from '../../shared/projection'
+import { rank, rankChanges } from '../../shared/projection'
 import AttributionStatus from './AttributionStatus.vue'
 import CopyButton from './CopyButton.vue'
 import PathLabel from './PathLabel.vue'
 import type { Labels } from '../i18n/en'
 
-const props = defineProps<{ report: StrataReport; selection: Selection; t: Labels; patterns?: string[]; fullReport?: StrataReport }>()
+const props = defineProps<{ report: StrataReport; selection: Selection; t: Labels; patterns?: string[]; fullReport?: StrataReport; recent?: SelectionReport['recent'] }>()
 defineEmits<{ close: []; exclude: [path: string, directory: boolean]; restore: [pattern: string]; navigate: [selection: Selection] }>()
 const includeMerges = ref(false)
 const limit = ref(100)
@@ -38,6 +38,10 @@ function filesAt(sha: string) {
 const detail = computed(() => {
   const { selection: s, report, t } = props
   if (s.kind === 'hotspot') {
+    if (s.windowCommits) return {
+      title: s.path, subtitle: t.windowTop, commits: s.windowCommits,
+      rows: [[t.changes, number(s.windowCommits.length)], [t.modified, lastChange(report, s.windowCommits)]]
+    }
     const item = report.hotspots.find(h => h.path === s.path)!
     return {
       title: item.path, commits: item.commits,
@@ -48,19 +52,22 @@ const detail = computed(() => {
   if (s.kind === 'fault') {
     const a = report.snapshots.find(v => v.sha === s.from)!
     const b = report.snapshots.find(v => v.sha === s.to)!
-    const beforeFiles = filesAt(s.from), afterFiles = filesAt(s.to)
-    const deltas = new Map([...new Set([...beforeFiles.keys(), ...afterFiles.keys()])].map(path => [path, (afterFiles.get(path) ?? 0) - (beforeFiles.get(path) ?? 0)]))
+    const intervalRanking = () => {
+      const deltas = filesAt(s.to)
+      for (const [path, count] of filesAt(s.from)) adjust(deltas, path, -count)
+      return rankChanges(deltas)
+    }
     const original = props.fullReport ?? report
     const interval = original.snapshots.findIndex(v => v.sha === s.from)
     const intervalCommits = original.intervals[interval] ?? []
-    const item = report.faults.find(f => f.from === s.from && f.to === s.to) ?? {
+    const detected = report.faults.find(f => f.from === s.from && f.to === s.to)
+    const item = detected ?? {
       before: a.totalLines, after: b.totalLines, delta: b.totalLines-a.totalLines,
       rate: a.totalLines ? Math.abs(b.totalLines-a.totalLines)/a.totalLines : null,
       days: Math.max(1,(b.effectiveTime-a.effectiveTime)/86400), base: Math.max(a.totalLines,2000),
       floor: 0, threshold: 0, rate30: Math.abs(b.totalLines-a.totalLines)*30/Math.max(1,(b.effectiveTime-a.effectiveTime)/86400)/Math.max(a.totalLines,2000), lines30: Math.abs(b.totalLines-a.totalLines)*30/Math.max(1,(b.effectiveTime-a.effectiveTime)/86400), kind: 'change' as const,
-      reasons: [], ...rank(deltas), commits: intervalCommits
+      reasons: [], ...intervalRanking(), commits: intervalCommits
     }
-    const detected = report.faults.some(f => f.from === s.from && f.to === s.to)
     const p = report.analysis.policy
     const percent = (value: number) => value.toLocaleString(t.locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
     const range = [date(a.effectiveTime), date(b.effectiveTime)]
@@ -72,7 +79,8 @@ const detail = computed(() => {
       subtitle: range.join(' → '), commits: item.commits, ranking: item,
       rows: [[t.before, number(item.before)], [t.after, number(item.after)],
         [t.delta, delta], [t.fault, item.rate === null ? '—' : percent(item.delta < 0 ? -item.rate : item.rate)],
-        [t.faultType, detected ? t[item.kind] : (t.locale === 'zh-CN' ? '普通区间' : 'Ordinary interval')], [t.days, number(item.days, 1)], [t.base, number(item.base)],
+        [t.faultType, detected ? t[item.kind] : (t.locale === 'zh-CN' ? '普通区间' : 'Ordinary interval')]],
+      thresholds: [[t.days, number(item.days, 1)], [t.base, number(item.base)],
         ...(!detected ? [] : item.kind === 'change' ? [
           [t.minimumLines, '≥ ' + number(item.floor)],
           [t.rate30, percent(item.rate30) + ' / > ' + percent(item.threshold)],
@@ -103,15 +111,22 @@ const detail = computed(() => {
       for (const origin of state.origins) ids.add(origin)
     })
     const share = (n: number, base: number) => (base ? n / base * 100 : 0).toFixed(1) + '%'
-    const breakdown = [...members].sort((a,b) => b[1]-a[1]).slice(0,10)
-      .map(([key,n]) => [groupLabel(key,t), number(n) + ' · ' + share(n,total)])
+    const breakdown = otherLeaders(members, top)
+      .map(([key,n]) => [key ? groupLabel(key,t) : t.unclassified, number(n) + ' · ' + share(n,total)])
     return { title: groupLabel(s.key,t) + ' ' + t.groupTitle[dimension], commits: [...ids], ranking: rank(files),
       rows: [[t.date, date(snap.timestamp)], [t.lines, number(total)], [t.share, share(total,snap.totalLines)]],
       breakdown }
   }
   if (s.kind === 'summary') {
     const files = new Map<string, number>(), ids = new Set<number>()
-    const years = s.years ?? report.cohorts
+    if (s.recent) {
+      const lines = props.recent?.lines ?? 0
+      return { title: t.recentCode, subtitle: t.recentHint,
+        commits: props.recent?.commits ?? [], ranking: rank(props.recent?.files ?? files),
+        rows: [[t.date, date(snap.timestamp)], [t.lines, number(lines)],
+          [t.share, snap.totalLines ? (lines * 100 / snap.totalLines).toFixed(1) + '%' : '—']] }
+    }
+    const years = report.cohorts
     for (const y of years) for (const id of snap.drilldown[y]?.commits ?? []) ids.add(id)
     const excluded = exclusions(props.patterns ?? [])
     const selectedIndex = (props.fullReport ?? report).snapshots.findIndex(v => v.sha === snap.sha)
@@ -122,7 +137,7 @@ const detail = computed(() => {
       const lines = years.reduce((n,y) => n + (report.states[stateId].lines[y] ?? 0),0)
       if (lines) files.set(report.paths[id], lines)
     })
-    return { title: s.years ? t.earlyYears + ' · ' + s.years.join('–') : s.distribution ? t.cohorts : t.lines, commits: [...ids], ranking: rank(files),
+    return { title: s.distribution ? t.cohorts : t.lines, commits: [...ids], ranking: rank(files),
       rows: s.distribution ? Object.entries(snap.cohortLines).map(([y,n]) => [y, number(n)]) : [[t.date, date(snap.timestamp)], [t.lines, number([...files.values()].reduce((a,b) => a+b,0))]] }
   }
   const item = snap.drilldown[s.year]
@@ -171,6 +186,8 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
 <template>
   <dialog ref="drawer" class="drawer" aria-labelledby="drill-title" @cancel.prevent="$emit('close')" @click.self="$emit('close')">
     <div class="drawer-head">
+      <span v-if="selection.kind === 'hotspot' && !selection.windowCommits && fullReport && report.snapshots.length < fullReport.snapshots.length"
+        class="history-badge">{{ t.fullHistory }}</span>
       <h2 id="drill-title" :title="detail.title">{{ detail.title }}</h2>
       <button :aria-label="t.close" @click="$emit('close')">×</button>
     </div>
@@ -186,11 +203,11 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
         <div v-for="[key, value] in detail.rows" :key="key"><span>{{ key }}</span><b>{{ value }}</b></div>
       </div>
       <div v-if="selection.kind === 'group' && detail.breakdown?.length" class="readings breakdown">
-        <h3>{{ t.group[selection.scope.dimension] }} · Top 10</h3>
+        <h3>{{ t.other }} · {{ t.top }} 3</h3>
         <div v-for="[label, value] in detail.breakdown" :key="label"><span>{{ label }}</span><b>{{ value }}</b></div>
       </div>
       <section v-for="group in rankings" :key="group.label">
-        <h3>{{ group.label }} · Top 10</h3>
+        <h3>{{ group.label }} · {{ t.top }} 10</h3>
         <p class="rank-heading">{{ selection.kind === 'fault' ? t.net : t.lineCount }}</p>
         <p v-if="!group.entries.length">{{ t.none }}</p>
         <div v-for="entry in group.entries" :key="entry.path" class="rank" :class="{ excluded: entry.hidden }">
@@ -206,7 +223,13 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
         </div>
         <p v-if="group.label === t.directories" class="nested-hint">{{ t.nestedHint }}</p>
       </section>
-      <AttributionStatus v-if="selection.kind === 'fault'" :attribution="attribution" :t="t"/>
+      <details v-if="selection.kind === 'fault'" :key="selection.to" class="thresholds">
+        <summary>{{ t.thresholdDetails }}</summary>
+        <div class="readings">
+          <div v-for="[key, value] in detail.thresholds" :key="key"><span>{{ key }}</span><b>{{ value }}</b></div>
+        </div>
+      </details>
+      <AttributionStatus v-if="selection.kind === 'fault' && attribution?.status !== 'partial'" :attribution="attribution" :t="t"/>
       <template v-if="attribution && attribution.status !== 'invalidated'">
         <h3>{{ t.locale === 'zh-CN' ? '主线触发点' : 'Mainline trigger' }}</h3><p>{{ attribution.trigger?.sha.slice(0,8) ?? '—' }}</p>
         <h3>{{ t.locale === 'zh-CN' ? '可能相关的提交（不含合并）' : 'Likely related commits (excluding merges)' }}</h3><p v-for="c in attribution.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ c.net > 0 ? '+' : '' }}{{ number(c.net) }}</p>
@@ -214,6 +237,7 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
       <h3 class="linked-commits">
         {{ t.related }} · {{ number(eligibleCommits.length) }}
         <small v-if="mergeCount && !includeMerges"> · {{ t.hiddenMerges(mergeCount) }}</small>
+        <AttributionStatus v-if="attribution?.status === 'partial'" compact :attribution="attribution" :t="t"/>
       </h3>
       <div v-if="mergeCount" class="commit-controls">
         <label><input v-model="includeMerges" type="checkbox"> {{ t.includeMerges }} ({{ number(mergeCount) }})</label>
@@ -250,6 +274,10 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
   flex-shrink: 0; margin-inline: 26px; background: var(--paper); padding-block: 14px;
   border-bottom: 2px solid;
 }
+.history-badge {
+  white-space: nowrap; font-size: 12px; color: var(--accent); border: 1px solid currentColor;
+  padding: 2px 7px; border-radius: 12px;
+}
 .drawer-head button { font-size: 24px; width: 38px; }
 h2 { display: block; font-size: 18px; max-height: 20vh; overflow: auto; }
 .excluded .rank-path, .excluded > b { color: var(--muted); }
@@ -260,6 +288,8 @@ h3 { margin: 26px 0 10px; font-size: 15px; }
 b, code, time { font: 13px var(--mono); }
 b { white-space: nowrap; font-weight: bold; }
 .commit code { color: var(--accent); padding: 2px 8px; border: 1px solid var(--rule); border-radius: 99px; }
+.thresholds { margin: 18px 0; }
+.thresholds summary { color: var(--accent); cursor: pointer; }
 .linked-commits small { color: var(--muted); font-weight: normal; }
 .commit a { color: inherit; text-underline-offset: 2px; }
 .commit button { display: inline-flex; margin-left: 8px; color: var(--muted); font-size: 12px; min-height: 26px; }

@@ -62,7 +62,7 @@ for (const skip of [false, true]) test('范围、排除与时间窗在四端一�
   const source = info.outputPath('scope.html')
   const revisions = Array.from({ length: 8 }, (_, i) => {
     const step = skip && i >= 5 ? i - 1 : i
-    return { time: Date.UTC(2025,0,1+i)/1000, files: {
+    return { year: i === 0 ? 2023 : undefined, time: Date.UTC(2025,0,1+i)/1000, files: {
       'src/api/a.ts': 'a\n'.repeat(100 + 10*step + (i >= 3 ? 900 : 0)),
       'src/ui/b.py': 'b\n'.repeat(200 + step),
       'src/private/secret.rb': 's\n'.repeat(50 + i),
@@ -94,8 +94,19 @@ for (const skip of [false, true]) test('范围、排除与时间窗在四端一�
   const count = skip ? '5' : '6'
   const lines = skip ? '1,255' : '1,266'
   const dirs = 'src/api/ 83.7% · src/ui/ 16.3%'
-  const files = ['1. src/api/a.ts · Changes '+count, '2. src/ui/b.py · Changes '+count]
+  const files = ['1. src/api/a.ts', '2. src/ui/b.py'].map(name => name+' · Changes '+count+' · Last modified 2025-01-07')
+  const recent = skip ? '76.1%' : '76.3%'
   for (const reopened of [false, true]) {
+    const card = page.locator('.metrics button').first()
+    await expect(card.locator('b')).toHaveText(recent)
+    await expect(card).toContainText('Range under 1 year')
+    await card.click()
+    await expect(page.locator('.readings')).toContainText(recent)
+    await expect(page.locator('.readings')).toContainText(skip ? '955' : '966')
+    await expect(page.locator('.commit')).toHaveCount(Number(count))
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.hot-file code')).toHaveText(['src/api/a.ts','src/ui/b.py'])
+    await expect(page.locator('.hot-file time')).toHaveText(Array(2).fill('Last modified 2025-01-07'))
     await expect(page.locator('.info dd')).toHaveText([count,'2',lines])
     await expect(page.locator('.leaders summary span')).toHaveText('Top directories · '+dirs)
     await page.locator('.leaders summary').click()
@@ -112,7 +123,7 @@ for (const skip of [false, true]) test('范围、排除与时间窗在四端一�
     await png
     const poster = (await page.locator('body').getAttribute('data-poster'))!
     for (const output of [md,poster]) {
-      for (const item of ['Commits '+count,'Current lines '+lines,dirs,...files,'Scope src','2025-01-02 → 2025-01-07 UTC'])
+      for (const item of ['Code from last 12m '+recent+' · Range under 1 year','Commits '+count,'Current lines '+lines,dirs,...files,'Scope src','2025-01-02 → 2025-01-07 UTC'])
         expect(output).toContain(item)
       expect(output).not.toContain('3. src/')
     }

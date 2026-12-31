@@ -48,7 +48,7 @@ export async function blame(git: Git, sha: string, path: string, ignore: string[
   let total = 0
   await blocks(git, sha, path, ignore, [], block => {
     lines[block.year] = (lines[block.year] ?? 0) + block.length
-    origins.set(block.sha, block.year)
+    origins.set(block.sha, (origins.get(block.sha) ?? 0) + block.length)
     total += block.length
   })
   return { total, lines, origins }
@@ -124,7 +124,7 @@ export class BlameEngine {
       if (!id) throw new Error(`blame 行表不完整：${path}`)
       const commit = this.commits[id-1]
       lines[commit.authorYear] = (lines[commit.authorYear] ?? 0) + count
-      origins.set(commit.sha, commit.authorYear)
+      origins.set(commit.sha, count)
     }
     return { rows, file: { total, lines, origins } }
   }

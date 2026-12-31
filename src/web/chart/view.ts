@@ -1,6 +1,7 @@
 import type { StrataReport } from '../../shared/schema.js'
 import { groupFaults } from '../../shared/fault-policy.js'
 import { activity, type createProjection } from '../../shared/projection.js'
+import { diagnose, recentCode } from './diagnosis.js'
 export type Range = [number, number]
 
 export function windowReport(report: StrataReport, [start, end]: Range) {
@@ -17,17 +18,22 @@ export function windowReport(report: StrataReport, [start, end]: Range) {
 export function selection(report: StrataReport, range: Range, patterns: string[], index: ReturnType<typeof createProjection>) {
   const view = windowReport(report, range)
   const { commitCount, changes } = activity(report, range, patterns)
-  const { directories, languages } = index.totals(range)
+  const { directories, languageGroups, otherLanguages } = index.totals(range)
   const top = (counts: Map<string, number>) => [...counts].sort((a,b) =>
     b[1]-a[1] || (a[0] < b[0] ? -1 : 1)).slice(0,5)
-  const topLanguages = top(new Map([...languages].filter(([key]) => key && !key.startsWith('.'))))
-  const remaining = [...languages].reduce((sum, [key,n]) => sum + (topLanguages.some(([name]) => name === key) ? 0 : n), 0)
-  if (remaining) topLanguages.push(['', remaining])
-  return { ...view, summary: { ...view.summary, commitCount },
-    topDirectories: top(directories), topLanguages, topChanges: top(changes) }
+  const topChanges = [...changes].sort(([a,x],[b,y]) => y.length - x.length || (a < b ? -1 : 1))
+    .slice(0,5).map(([path, commits]) => ({ path, commits, count: commits.length }))
+  const recent = recentCode(report, range[1], patterns)
+  const diagnosis = diagnose(view.snapshots, recent?.lines, view.snapshots.length === 1 ? view.summary.dateRange[0] : undefined)
+  return { ...view, diagnosis, recent, summary: { ...view.summary, commitCount },
+    topDirectories: top(directories), languageGroups, otherLanguages, topChanges }
 }
 
 export type SelectionReport = ReturnType<typeof selection>
+
+export function lastChange(report: StrataReport, commits: number[]) {
+  return day(commits.reduce((latest, id) => Math.max(latest, report.commits[id].committedAt), -Infinity))
+}
 
 export function day(seconds: number) {
   return new Date(seconds * 1000).toISOString().slice(0, 10)

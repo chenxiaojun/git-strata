@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { sample } from '../../src/core/sampling.js'
 import { hotspots } from '../../src/core/faults.js'
 import { detect, groupFaults } from '../../src/shared/fault-policy.js'
-import { rank } from '../../src/shared/projection.js'
+import { rank, rankChanges } from '../../src/shared/projection.js'
 import type { Fault, Snapshot } from '../../src/shared/schema.js'
 
 const snap = (totalLines: number, day: number): Snapshot => ({
@@ -81,4 +81,17 @@ test('同一十年历史取 12、36、72 片，长窗可能稀释 2K 短时变�
     expect(detect(before,snap(102000,points[i]),i-1)).toBeUndefined()
     expect(detect(before,snap(170000,points[i]),i-1)?.kind).toBe('bulk_import')
   }
+})
+
+test('断层目录在截取前十前合并单链，保留分叉和有直属改动的目录', () => {
+  const changes = new Map([['deps/jemalloc/src/a.c',100],['deps/readme',0],
+    ['lib/a/x',20],['lib/b/y',2],['lib/b/z',-2],['app/main',1],['app/ui/a',8]])
+  for (let i=0; i<10; i++) changes.set('d'+i+'/x', 2)
+  const result = rankChanges(changes)
+  expect(result.directories).toHaveLength(10)
+  expect(result.directories.map(d => d.path)).toEqual([
+    'deps/jemalloc/src','lib','lib/a','app','app/ui','d0','d1','d2','d3','d4'
+  ])
+  expect(result.directoryTotal).toBe(15)
+  expect(result.files).toEqual(rank(changes).files)
 })

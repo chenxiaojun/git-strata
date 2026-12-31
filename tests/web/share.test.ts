@@ -1,3 +1,4 @@
+import { languageOf } from '../../src/shared/dimensions'
 import { expect, test } from 'vitest'
 import { createProjection, project } from '../../src/shared/projection'
 import { shareHtml } from '../../src/web/export/share'
@@ -15,7 +16,7 @@ function markdownSummary(source: typeof report, patterns: string[], range: Range
 const slot = '<script id="strata-data" type="application/json">null</script>'
 const paths = ['classified/private.ts','src/main.ts','src/a.py']
 const commits = normal.snapshots.slice(0,3).map((s,i) => ({
-  sha: s.sha, authorYear: 2018, committedAt: s.timestamp, subject: 'confidential-title-' + i, merge: false
+  sha: s.sha, authorYear: 2018, authoredAt: s.timestamp, committedAt: s.timestamp, subject: 'confidential-title-' + i, merge: false
 }))
 const report = project({
   ...normal, commits, paths, snapshots: normal.snapshots.slice(0,3),
@@ -58,7 +59,7 @@ test('摘要遵循选区、投影、语言和修改次数，覆盖未达热点�
   const visible = project(report, exclusions)
   const md = markdownSummary(visible,exclusions,[0,1],zh)
   for (const part of ['atlas-core','main','src/','已排除规则数 2','仓库代码演化摘要','2018-01-01 → 2018-04-01','提交数 1','文件数 2','当前代码行数 4',
-    '当前行中早期代码占比 100.0%', '最大单次变动 +1','代码中位年龄 0','`src/` 100.0%', '`TypeScript` 75.0%', '`Python` 25.0%', '`src/main.ts` · 修改次数 1'])
+    '近 1 年代码占比 75.0% · 选区跨度不足 1 年', '最大单次变动 +1','代码中位年龄 0','`src/` 100.0%', '`TypeScript` 75.0%', '`Python` 25.0%', '`src/main.ts` · 修改次数 1'])
     expect(md).toContain(part)
   expect(md).not.toMatch(/classified|ignored/)
   const english = markdownSummary(visible,exclusions,[0,2],en)
@@ -75,16 +76,16 @@ test('混合提交的标题不能带出排除路径或远端主机', () => {
   expect(html).not.toMatch(/classified|private.internal/)
 })
 
-test('摘要优先展示五种具体语言，未知与剩余语言统一汇总到末尾', () => {
+test('摘要展示所有入选语言，未知与剩余语言统一汇总到末尾', () => {
   const paths = ['a.ts','b.py','c.lua','d.tcl','e.h','f.hpp','README','unknown.xyz']
   const source = project({ ...report, paths,
     states: [10,9,8,7,6,5,20,30].map(n => ({ lines: { 2018: n }, origins: [] })),
     events: paths.map((_,i) => [[0,i]]), touches: [], modifications: [], hotspots: [] })
   for (const t of [en,zh]) {
     const line = markdownSummary(source,[],[0,2],t).split('\n').find(line => line.startsWith('- ' + t.topLanguages))!
-    expect(line).toBe('- ' + t.topLanguages + ' · `TypeScript` 10.5% · `Python` 9.5% · `Lua` 8.4% · `Tcl` 7.4% · `C` 6.3% · `' + t.other + '` 57.9%')
+    expect(line).toBe('- ' + t.topLanguages + ' · `Text` 21.1% · `TypeScript` 10.5% · `Python` 9.5% · `Lua` 8.4% · `Tcl` 7.4% · `C` 6.3% · `C++` 5.3% · `' + t.other + '` 31.6% (`.xyz`)')
   }
-  const unknown = project({ ...source, paths: ['README','a.unknown'], events: [[[0,0]],[[0,0]]] })
+  const unknown = project({ ...source, paths: ['UNKNOWN','a.unknown'], events: [[[0,0]],[[0,0]]] })
   expect(markdownSummary(unknown,[],[0,2],en)).toContain('Top languages · `Other` 100.0%')
 })
 
@@ -120,5 +121,50 @@ test('选区按起点和区间去重，保留删除与合并触及，排空后�
 test('排除最高频后按路径打破并列，选区只取五项', () => {
   const modifications = ['z','f','e','d','c','b','a'].map(path => ({path, commits: path === 'z' ? [1,2] : [1]}))
   const index = createProjection({ ...report, modifications })
-  expect(selection(index(['z']),[1,2],['z'],index).topChanges).toEqual([['a',1],['b',1],['c',1],['d',1],['e',1]])
+  expect(selection(index(['z']),[1,2],['z'],index).topChanges).toEqual(
+    ['a','b','c','d','e'].map(path => ({ path, count: 1, commits: [1] })))
+})
+
+test('包含目录、排除和裁剪后，摘要逐桶匹配图例峰值顺序和末片占比', () => {
+  const paths = ['a.in','a.ac','a.conf','a.def','Makefile','a.ts','a.py','a.c','a.cpp','a.js','a.lua','a.rs','a.vue']
+    .map(name => 'src/' + name)
+  const source = project({ ...report, paths, analysis: { ...report.analysis, include: ['src'] },
+    states: paths.map((_,i) => ({ lines: { 2018: i+1 }, origins: [] })),
+    events: paths.map((_,i) => i === 12 ? [[0,i],[1,null]] : [[0,i]]),
+    touches: [], modifications: [], hotspots: [] })
+  const index = createProjection(source)
+  for (const patterns of [[], ['src/a.rs'], ['src/a.in','src/a.js']]) {
+    const filtered = index(patterns)
+    for (const range of [[0,2],[1,2],[0,1]] as Range[]) {
+      const chart = index.groups('language', range)
+      expect(chart.keys.at(-1)).toBe('')
+      expect(chart.keys.some(key => key.startsWith('.'))).toBe(false)
+      const total = filtered.snapshots[range[1]].totalLines
+      const entries = chart.keys.map((key,i) =>
+        '`' + (key || 'Other') + '` ' + (100 * chart.lines.at(-1)![i] / total).toFixed(1) + '%')
+      const members = paths.map((path,i) => [path,i] as const)
+        .filter(([path,i]) => !patterns.includes(path) && (i !== 12 || range[1] === 0))
+      const counts = new Map<string,number>()
+      for (const [path,i] of members) {
+        const key = languageOf(path) || '.def'
+        if (!chart.top.includes(key)) counts.set(key,(counts.get(key) ?? 0) + i + 1)
+      }
+      const other = [...counts].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,3)
+      const suffix = chart.lines.at(-1)!.at(-1)! * 20 >= total
+        ? ' (' + other.map(([key]) => '`' + key + '`').join(', ') + ')' : ''
+      const md = render(selection(filtered,range,patterns,index),patterns,en)
+      expect(md.split('\n').find(line => line.startsWith('- Top languages'))).toBe('- Top languages · ' + entries.join(' · ') + suffix)
+    }
+  }
+})
+
+test('其他按未舍入的 5% 判断，只列出组内前三项', () => {
+  const paths = ['a.ts','a.foo','a.bar','a.xyz','a.abc']
+  for (const n of [950,951]) {
+    const source = project({ ...report, paths,
+      states: [n,20,15,10,5].map(lines => ({ lines: { 2018: lines }, origins: [] })),
+      events: paths.map((_,i) => [[0,i]]), touches: [], modifications: [], hotspots: [] })
+    const line = markdownSummary(source,[],[0,2],en).split('\n').find(s => s.startsWith('- Top languages'))
+    expect(line).toBe('- Top languages · `TypeScript` 95.0% · `Other` 5.0%' + (n === 950 ? ' (`.foo`, `.bar`, `.xyz`)' : ''))
+  }
 })

@@ -57,7 +57,7 @@ export const longSpan = report(1970, 24, Array.from({ length: 36 }, (_, i) => 12
 
 // 确定性 10,000 路径 × 36 片，所有片均有更新；无真实仓库数据。
 export function performanceReport() {
-  const commits = Array.from({ length: 36 }, (_,i) => ({ sha: i.toString(16).padStart(40,'0'), authorYear: 2020, committedAt: 1577836800+i*86400*30, subject: 'synthetic '+i, merge: false }))
+  const commits = Array.from({ length: 36 }, (_,i) => ({ sha: i.toString(16).padStart(40,'0'), authorYear: 2020, authoredAt: 1577836800+i*86400*10, committedAt: 1577836800+i*86400*30, subject: 'synthetic '+i, merge: false }))
   return project({ ...normal, repository: { name: 'synthetic-10k', branch: 'main', headSha: commits[35].sha, shallow: false },
     commits, snapshots: commits.map(c => ({ sha: c.sha, timestamp: c.committedAt, effectiveTime: c.committedAt, totalLines: 0, fileCount: 0, cohortLines: {}, drilldown: {} })),
     paths: Array.from({ length: 10000 }, (_,i) => `src/group-${Math.floor(i/100)}/file-${i}.ts`),

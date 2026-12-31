@@ -7,7 +7,16 @@ import { geometry } from '../../src/web/chart/geometry'
 
 test('时间轴限制最少两个切片，同步刷新洞察和标记', async () => {
   const root = document.createElement('div')
-  const app = createApp(App, { report: normal })
+  const commits = normal.cohorts.map(authorYear => {
+    const time = Date.UTC(authorYear,0,1)/1000
+    return { sha: String(authorYear), authorYear, authoredAt: time, committedAt: time, subject: '', merge: false }
+  })
+  const report: typeof normal = { ...normal, commits, paths: ['file.ts'],
+    states: normal.snapshots.map(s => ({ lines: s.cohortLines,
+      origins: Object.keys(s.cohortLines).map(year => normal.cohorts.indexOf(+year)),
+      originLines: Object.values(s.cohortLines) })),
+    events: [normal.snapshots.map((_,i) => [i,i])] }
+  const app = createApp(App, { report })
   app.mount(root)
   try {
     const [start,end] = root.querySelectorAll('input[type=range]') as NodeListOf<HTMLInputElement>

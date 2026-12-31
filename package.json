@@ -1,6 +1,6 @@
 {
   "name": "git-strata",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Explore surviving lines in Git history as interactive, offline geological layers.",
   "license": "MIT",
   "author": "Ricky",

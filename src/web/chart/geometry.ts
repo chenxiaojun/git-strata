@@ -37,8 +37,8 @@ export function geometry(snapshots: Snapshot[], cohorts: number[], width: number
 }
 
 export type Selection =
-  | { kind: 'summary'; sha: string; years?: number[]; distribution?: boolean }
+  | { kind: 'summary'; sha: string; recent?: boolean; distribution?: boolean }
   | { kind: 'group'; sha: string; key: string; scope: GroupScope }
   | { kind: 'layer'; year: number; sha: string }
   | { kind: 'fault'; from: string; to: string }
-  | { kind: 'hotspot'; path: string }
+  | { kind: 'hotspot'; path: string; windowCommits?: number[] }
