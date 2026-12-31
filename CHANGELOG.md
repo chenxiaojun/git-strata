@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.0 — 2026-12-31
+
+- **Interval-boundary incremental blame.** Use `prevSha..currSha` with a 4-byte-per-line origin index; boundaries other than `prevSha` automatically fall back to segmented `-L` or full blame, matching full results 100%. / **区间边界增量 blame 引擎。** 使用 `prevSha..currSha` 与每行 4 字节来源索引表；非 `prevSha` 边界自动分段 `-L` 或全量回退，与全量结果 100% 一致。
+- Parse streamed Buffer batches to substantially reduce Node.js parsing overhead. / 采用 Buffer 批次流式解析，大幅降低 Node.js 解析开销。
+- Raise default blame concurrency to available CPUs (up to 12); add `--jobs <n>` and `--no-incremental` for concurrency control and full-blame comparisons. / 放开默认 blame 并发度至可用 CPU 数（上限 12），新增 `--jobs <n>` 与 `--no-incremental`，支持并发控制与全量对照。
+- Run source-attribution `diff-tree` queries with bounded concurrency. / 来源归因 `diff-tree` 查询改为受限并发执行。
+- **Redis end-to-end benchmark:** 36 snapshots, 4 CPUs, no cache: **379.20s → 68.86s (5.51× faster)**. / **Redis 端到端实测：** 36 切片、4 CPU、无缓存，**379.20s → 68.86s（提速 5.51×）**。
+
 ## v0.3.0 — 2026-12-31
 
 - **Large repositories and Monorepos.** Add repeatable `--include <path>` scope scanning, a shared commit pool in Schema v3 and incremental view projection. The synthetic 10K-path × 36-snapshot browser gate checks exclusion/restoration P95 < 200 ms in all three dimensions. / **大仓与 Monorepo 引擎。** 新增 `--include <path>` 作用域扫描、Schema v3 公共提交池瘦身与增量投影；10K 路径 × 36 片合成夹具门禁校验三种维度的排除/恢复 P95 < 200ms。

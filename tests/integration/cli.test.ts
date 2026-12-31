@@ -24,7 +24,7 @@ test.each(['-h', '--help', '-v', '--version'])('%s 在空目录中退出 0，且
     expect(stderr).toBe('')
     if (flag === '-h' || flag === '--help') {
       expect(stdout).toContain('Usage: git-strata [path] [options]')
-      for (const option of ['-h, --help', '-v, --version', '--branch', '--pick-branch', '--slices', '--include', '--exclude',
+      for (const option of ['-h, --help', '-v, --version', '--branch', '--pick-branch', '--slices', '--jobs', '--no-incremental', '--include', '--exclude',
         '--respect-ignore-revs', '--no-cache', '--no-open', '--port', '--out', '--json', '-f, --force'])
         expect(stdout).toContain(option)
       expect(stdout).toContain('default: HEAD')
@@ -168,5 +168,19 @@ test('限定范围后跨提交采样的断层和缓存均不包含无关标题',
     expect(report.faults[0].commits.map(id => report.commits[id].subject)).toEqual(['revision 3'])
     expect(JSON.stringify(report)).not.toContain('unrelated title')
     expect(await jsonReport(path, ...args)).toEqual(report)
+  })
+})
+
+test('--jobs 校验正整数，--no-incremental 与不同并发输出一致', async () => {
+  for (const value of ['0', '-1', '1.5', 'abc', '9007199254740992'])
+    await fails(['--jobs=' + value], '--jobs 需要正整数')
+  await withRepo([
+    { year: 2018, files: { a: 'old\nkeep\n', b: '' } },
+    { year: 2020, files: { a: 'new\nkeep\n' } }
+  ], async path => {
+    const run = (flags: string[]) => cli([path, '--json', '--no-cache', ...flags])
+    const incremental = await run(['--jobs', '2'])
+    const full = await run(['--jobs', '1', '--no-incremental'])
+    expect(JSON.parse(incremental.stdout)).toEqual(JSON.parse(full.stdout))
   })
 })
