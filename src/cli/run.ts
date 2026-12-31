@@ -33,7 +33,7 @@ export async function run(argv: string[], bench = false) {
     }
     if (!bench && process.stderr.isTTY) process.stderr.write('\n')
     const { excluded, analysis } = result.report
-    if (!bench && excluded.length) {
+    if (!bench && options.verbose && excluded.length) {
       const last = excluded.at(-1)!
       const lines = (s: typeof last) => s.cache.lines + s.custom.lines
       const peak = excluded.reduce((best, s, i) => lines(s) > lines(excluded[best]) ? i : best, 0)
@@ -44,8 +44,8 @@ export async function run(argv: string[], bench = false) {
         describe(last.cache) + '，自定义 ' + describe(last.custom))
       if (excluded.length > 1) console.error('新增规则排除行数' + (unknown ? '已观测下界' : '采样峰值') +
         '：' + lines(excluded[peak]) + ' 行，切片 ' + (peak+1))
-      if (analysis.ignoreRevs.count) console.error('已应用忽略修订：' + analysis.ignoreRevs.count + ' 条')
     }
+    if (!bench && analysis.ignoreRevs.count) console.error('已应用忽略修订：' + analysis.ignoreRevs.count + ' 条')
     for (const warning of result.report.warnings) console.error(warning)
     return { ...result, options }
   } finally { process.off('SIGINT', stop) }

@@ -211,13 +211,17 @@ watch([() => props.selection, detail], ([selection, value], [previous]) => {
         <h3>{{ t.locale === 'zh-CN' ? '主线触发点' : 'Mainline trigger' }}</h3><p>{{ attribution.trigger?.sha.slice(0,8) ?? '—' }}</p>
         <h3>{{ t.locale === 'zh-CN' ? '可能相关的提交（不含合并）' : 'Likely related commits (excluding merges)' }}</h3><p v-for="c in attribution.top" :key="c.sha">{{ c.sha.slice(0,8) }} · {{ c.net > 0 ? '+' : '' }}{{ number(c.net) }}</p>
       </template>
-      <h3>{{ t.related }} · {{ number(eligibleCommits.length) }}</h3>
+      <h3 class="linked-commits">
+        {{ t.related }} · {{ number(eligibleCommits.length) }}
+        <small v-if="mergeCount && !includeMerges"> · {{ t.hiddenMerges(mergeCount) }}</small>
+      </h3>
       <div v-if="mergeCount" class="commit-controls">
         <label><input v-model="includeMerges" type="checkbox"> {{ t.includeMerges }} ({{ number(mergeCount) }})</label>
       </div>
       <p v-if="!eligibleCommits.length">{{ t.none }}</p>
       <div v-for="commit in shownCommits" :key="commit.sha" class="commit">
-        <code :title="commit.sha"><a v-if="commitUrl(commit.sha)" :href="commitUrl(commit.sha)" target="_blank" rel="noopener noreferrer">{{ commit.sha.slice(0, 8) }}</a><template v-else>{{ commit.sha.slice(0, 8) }}</template></code>{{ ' ' }}<time>{{ date(commit.committedAt) }}</time>
+        <code :title="commit.sha"><a v-if="commitUrl(commit.sha)" :href="commitUrl(commit.sha)" target="_blank" rel="noopener noreferrer"
+          :aria-label="commit.sha.slice(0, 8) + ' · ' + t.externalCommit">{{ commit.sha.slice(0, 8) }}<span aria-hidden="true"> ↗</span></a><template v-else>{{ commit.sha.slice(0, 8) }}</template></code>{{ ' ' }}<time>{{ date(commit.committedAt) }}</time>
         <CopyButton :t="t" :label="t.copyShow" :text="() => 'git show ' + commit.sha"/>
         <p v-if="commit.subject">{{ commit.subject }}</p>
       </div>
@@ -256,6 +260,7 @@ h3 { margin: 26px 0 10px; font-size: 15px; }
 b, code, time { font: 13px var(--mono); }
 b { white-space: nowrap; font-weight: bold; }
 .commit code { color: var(--accent); padding: 2px 8px; border: 1px solid var(--rule); border-radius: 99px; }
+.linked-commits small { color: var(--muted); font-weight: normal; }
 .commit a { color: inherit; text-underline-offset: 2px; }
 .commit button { display: inline-flex; margin-left: 8px; color: var(--muted); font-size: 12px; min-height: 26px; }
 time, .readings span { color: var(--muted); }

@@ -2,12 +2,16 @@
 import { computed } from 'vue'
 import type { Snapshot } from '../../shared/schema'
 import type { Labels } from '../i18n/en'
-import { month, type Range } from '../chart/view'
+import { day, month, type Range } from '../chart/view'
 
 const props = defineProps<{ snapshots: Snapshot[]; t: Labels }>()
 const range = defineModel<Range>({ required: true })
 const last = computed(() => props.snapshots.length - 1)
-const date = (index: number) => month(props.snapshots[index].effectiveTime)
+const format = computed(() => {
+  const [start, end] = range.value.map(i => props.snapshots[i].effectiveTime)
+  return end - start < 60 * 86400 ? day : month
+})
+const date = (index: number) => format.value(props.snapshots[index].effectiveTime)
 function move(event: Event, side: 0 | 1) {
   const input = event.target as HTMLInputElement
   const [start, end] = range.value

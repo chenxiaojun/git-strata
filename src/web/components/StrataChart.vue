@@ -13,6 +13,7 @@ import FaultLayer from './FaultLayer.vue'
 
 const props = defineProps<{ report: StrataReport; t: Labels; percent?: boolean; groups?: Groups }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
+const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches
 const frame = ref<HTMLDivElement>()
 const w = ref(1080)
 const h = ref(470)
@@ -70,9 +71,9 @@ function selectLayer(event: MouseEvent, year: number) {
     <div class="section-title">
       <h2><span class="section-mark" aria-hidden="true">A—A′</span>{{ t.section }}<small>{{ hint }}</small></h2>
       <slot name="mode"/>
-      <span v-if="report.faults.length" class="fault-key"><i/>{{ t.faults }} ({{ report.faults.length }}) · {{ t.faultHint }}</span>
+      <span v-if="report.faults.length" class="fault-key"><i/>{{ t.faults }} ({{ report.faults.length }}) · {{ touch ? t.touchFault : t.faultHint }}</span>
     </div>
-    <p v-if="hasLines" class="chart-hint">{{ t.hint }}</p>
+    <p v-if="hasLines" class="chart-hint">{{ touch ? t.touchHint : t.hint }}</p>
     <div ref="frame" class="frame">
       <svg v-if="hasLines" class="plot" :data-mode="percent ? t.share : t.lineCount" :viewBox="`0 0 ${w} ${h}`" role="img" :aria-label="t.section"
         @mousemove="hover = locate($event)" @mouseleave="hover = undefined" @blur.capture="hover = undefined">

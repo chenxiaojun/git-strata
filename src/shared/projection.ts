@@ -1,4 +1,4 @@
-import { adjust, directoryOf, groupCounts, groupLayers, languageOf, type GroupDimension } from './dimensions.js'
+import { adjust, directoryOf, groupCounts, groupLayers, singleRoot, languageOf, type GroupDimension } from './dimensions.js'
 import type { Attribution, Counts, PathState, Ranking, Snapshot, StrataReport } from './schema.js'
 import { detect, groupFaults } from './fault-policy.js'
 import { exclusions } from './exclusions.js'
@@ -216,5 +216,33 @@ export function createProjection(report: StrataReport) {
   function groups(dimension: GroupDimension, [start, end]: [number, number]) {
     return groupLayers(slices.slice(start, end + 1).map(s => s.groups), dimension)
   }
-  return Object.assign(update, { groups })
+  function totals([start, end]: [number, number]) {
+    const window = slices.slice(start, end + 1).map(s => s.groups)
+    const last = window.at(-1) ?? groupCounts()
+    return { directories: singleRoot(window) ? last.nested : last.directory, languages: last.language }
+  }
+  return Object.assign(update, { groups, totals })
+}
+
+// 区间为左开右闭，单独纳入起点提交。整段历史还包括单切片采样前的触及。
+export function activity(report: StrataReport, [start, end]: [number, number], patterns: string[]) {
+  const exclude = exclusions(patterns)
+  const full = start === 0 && end === report.snapshots.length - 1
+  const ids = full ? undefined : new Set(report.intervals.slice(start, end).flat())
+  if (ids) {
+    const first = report.commits.findIndex(c => c.sha === report.snapshots[start]?.sha)
+    if (first >= 0) ids.add(first)
+  }
+  const visible = (id: number) => !ids || ids.has(id)
+  const touched = new Set<number>()
+  for (const row of report.touches ?? []) {
+    if (!exclude(row.path)) for (const id of row.commits) if (visible(id)) touched.add(id)
+  }
+  const changes = new Map<string, number>()
+  for (const row of report.modifications ?? report.hotspots) {
+    if (exclude(row.path)) continue
+    const count = ids ? row.commits.filter(visible).length : row.commits.length
+    if (count) changes.set(row.path, count)
+  }
+  return { commitCount: report.touches ? touched.size : ids?.size ?? report.summary.commitCount, changes }
 }

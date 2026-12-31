@@ -25,7 +25,7 @@ test.each(['-h', '--help', '-v', '--version'])('%s 在空目录中退出 0，且
     if (flag === '-h' || flag === '--help') {
       expect(stdout).toContain('Usage: git-strata [path] [options]')
       for (const option of ['-h, --help', '-v, --version', '--branch', '--pick-branch', '--slices', '--jobs', '--no-incremental', '--include', '--exclude',
-        '--respect-ignore-revs', '--no-cache', '--no-open', '--port', '--out', '--json', '-f, --force'])
+        '--respect-ignore-revs', '--no-cache', '--no-open', '--verbose', '--port', '--out', '--json', '-f, --force'])
         expect(stdout).toContain(option)
       expect(stdout).toContain('default: HEAD')
       expect(stdout).toContain('default: 36')
@@ -107,7 +107,7 @@ test('重复排除，冷/热末片和峰值统计走 stderr，JSON 无杂项',as
     {files:{'.helm/cache/i.yaml':null}}
   ],async path=>{
     for(let i=0;i<2;i++){
-      const {stdout,stderr}=await cli([path,'--json','--exclude','generated/**','--exclude','generated/a','--respect-ignore-revs'])
+      const {stdout,stderr}=await cli([path,'--json','--verbose','--exclude','generated/**','--exclude','generated/a','--respect-ignore-revs'])
       const report=JSON.parse(stdout)
       expect(report.schemaVersion).toBe(3)
       expect(report.paths).toEqual(['ok.json','ok.yaml'])
@@ -116,6 +116,9 @@ test('重复排除，冷/热末片和峰值统计走 stderr，JSON 无杂项',as
       expect(stderr).toContain('采样峰值：3 行，切片 1')
       expect(stderr).toContain('已请求，未应用')
     }
+    const { stderr } = await cli([path,'--json','--exclude','generated/**','--respect-ignore-revs'])
+    expect(stderr).not.toMatch(/末片排除|采样峰值|已观测下界/)
+    expect(stderr).toContain('已请求，未应用')
     await fails([path,'--exclude','../bad'],'--exclude')
   })
 })

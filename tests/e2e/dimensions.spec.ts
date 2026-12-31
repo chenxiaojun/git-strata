@@ -47,6 +47,7 @@ test('375px 三维切换、时间窗、占比、钻探排除恢复与 PNG', asyn
     }
   })
   const download = page.waitForEvent('download')
+  await button('分享报告').click()
   await button('导出 PNG').click()
   expect((await download).suggestedFilename()).toBe('git-strata.png')
   expect(await page.evaluate(() => Reflect.get(window,'texts'))).toEqual(expect.arrayContaining(['语言','TypeScript',expect.stringContaining('占比')]))

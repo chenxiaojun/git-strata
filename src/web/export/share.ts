@@ -1,15 +1,15 @@
 import { exclusions } from '../../shared/exclusions'
 import { injectReport, type Preferences } from '../../shared/html'
-import { project } from '../../shared/projection'
+import { activity, project } from '../../shared/projection'
 import type { StrataReport } from '../../shared/schema'
 
-export type ShareOptions = { trim: boolean; hideTitles: boolean; hideRemote: boolean }
+export type ShareOptions = NonNullable<StrataReport['redactions']>
 
 // 只在下载时压缩字典。区间本身不能证明提交触及了保留路径。
 function trimReport(source: StrataReport, patterns: string[]) {
   const exclude = exclusions(patterns)
   const pathIds = new Map<number, number>(), stateIds = new Map<number, number>()
-  const used = new Set<number>(), main = new Set<number>()
+  const used = new Set<number>()
   const paths = source.paths.filter((path, id) => {
     if (exclude(path)) return false
     pathIds.set(id, pathIds.size)
@@ -26,7 +26,7 @@ function trimReport(source: StrataReport, patterns: string[]) {
   const keep = <T extends { path: string; commits: number[] }>(entries: T[]) =>
     entries.filter(entry => {
       if (exclude(entry.path)) return false
-      for (const id of entry.commits) { used.add(id); main.add(id) }
+      for (const id of entry.commits) used.add(id)
       return true
     })
   const touches = keep(source.touches ?? [])
@@ -57,8 +57,8 @@ function trimReport(source: StrataReport, patterns: string[]) {
   })
   return project({ ...source, paths, events, states, commits, intervals, attribution,
     analysis: { ...source.analysis, include, exclude: [] },
-    summary: { ...source.summary, commitCount: source.touches ? main.size : commits.length },
-    touches: touches.map(reindex), modifications: modifications.map(reindex), hotspots: hotspots.map(reindex) })
+    summary: { ...source.summary, commitCount: activity(source, [0, source.snapshots.length - 1], patterns).commitCount },
+    touches: source.touches && touches.map(reindex), modifications: source.modifications && modifications.map(reindex), hotspots: hotspots.map(reindex) })
 }
 
 export function shareHtml(shell: string, source: StrataReport, preferences: Preferences, options: ShareOptions) {
@@ -90,6 +90,15 @@ export function shareHtml(shell: string, source: StrataReport, preferences: Pref
       matches.push(new RegExp(terms.slice(i,i+256).join('|'), 'i'))
     report.commits = report.commits.map(c => matches.some(re => re.test(c.subject)) ? { ...c, subject: '' } : c)
   }
-  if (trim || options.hideTitles || options.hideRemote) report.sanitized = true
+  const hideTitles = options.hideTitles && source.commits.some(c => c.subject)
+  const hideRemote = options.hideRemote && !!source.repository.remoteUrl
+  if (trim || hideTitles || hideRemote) {
+    report.sanitized = true
+    report.redactions = {
+      trim: trim || !!source.redactions?.trim,
+      hideTitles: hideTitles || !!source.redactions?.hideTitles,
+      hideRemote: hideRemote || !!source.redactions?.hideRemote
+    }
+  }
   return injectReport(shell, report, trim ? { ...preferences, exclusions: [] } : preferences)
 }
