@@ -20,6 +20,8 @@ The first command opens a local preview. Press Ctrl+C to stop it. The second wri
 The **Geological Survey Atlas** starts in English. Switch to Chinese or the **Darkroom Seismograph** in the toolbar. Both views show the same data.
 
 - **Follow a year.** Time runs left to right. Each band's thickness counts lines attributed to that year at the selected snapshot. Hover for exact counts. Click a band for the top 10 directories and files and the associated commits.
+- **Change dimensions.** Switch between year, directory and language layers. A single directory root (for example `--include src`) expands one level deeper; click a group to inspect its files. PNG export follows the current view.
+- **Share findings.** Copy a Markdown health summary for the current time range and exclusions. In the drawer, open a commit on its remote or copy its `git show` command.
 - **Inspect a fault.** Click a dashed marker for the before/after totals, effective days, protected base, thresholds and source coverage. Adjacent changes in the same direction within 14 days share a marker; their individual intervals remain navigable. See the compound rule below.
 - **Find repeated edits.** Hotspots rank in the top 5% of files by first-parent modifications and have at least five edits. Ties qualify. Creation adds no edit. Detected renames carry the count forward. A pure rename adds no edit.
 - **Take it offline.** Open the HTML directly with `file://`. Drill down, switch languages and themes, save another HTML copy or export a 2× PNG of the chart. Empty reports still support HTML export.
@@ -46,13 +48,11 @@ Coverage states are explicit: `complete` means investigation finished (possibly 
 
 `--respect-ignore-revs` reads only local repository configuration without includes, and reads its referenced ordinary files from the selected committed tree. It never reads an uncommitted worktree list or global configuration. Lists require full commit IDs. The default leaves revision ignoring disabled.
 
-## JSON v2 and cache compatibility
+## JSON v3 and cache compatibility
 
-Version 0.2.0 (2026-12-30) uses JSON schema v2 and cache versions 2.
+Version 0.3.0 emits `schemaVersion: 3`. A shared `commits` pool holds commit metadata; snapshot drilldowns, origins, intervals, touches and modification records reference its indices. `paths`, `states` and per-path `events` encode recoverable history. Consumers of older schemas must migrate; dictionary indices are not commit IDs and partial attribution is not a complete source list.
 
-`--json` emits `schemaVersion: 2`. Consumers of v1 must migrate: `paths`, `states` and per-path `events` encode recoverable history; `intervals` reference the `commits` dictionary; `excluded`, `noise`, `attribution`, `faultGroups` and `analysis` expose filtering, coverage and compound policy. Fault records include effective days, protected base, monthly rate/velocity and reasons. Snapshot drilldowns remain available. Do not interpret dictionary indices as commit IDs or a partial source list as complete.
-
-Cache schema, algorithm and filter versions are now 2. Version 1 caches are automatically ignored and recomputed, with no manual cleanup needed. Exclusion and ignore-revision options participate in the cache key. A cache hit reuses the report and performs no fresh source investigation.
+Cache schema/algorithm versions are 3 and filter version is 4. Older caches are automatically ignored and recomputed. Include/exclude scopes and ignore-revision options participate in the cache key. A cache hit reuses the report without a fresh source investigation.
 
 ## CLI
 
@@ -61,7 +61,10 @@ Cache schema, algorithm and filter versions are now 2. Version 1 caches are auto
 | Argument | Behavior |
 | --- | --- |
 | `repo-path` | Working tree to analyze. Defaults to the current directory. |
-| `--branch <name>` | Analyze a local branch. Defaults to HEAD. |
+| `--branch <name>` | Analyze a local or remote-tracking branch. Defaults to HEAD. |
+| `--pick-branch` | Choose a branch interactively in a terminal (TTY only); cannot combine with `--branch`. |
+| `--include <path>` | Limit scanning to a relative file or directory; repeat for multiple paths. Exclusions apply within that scope. |
+| `--remote-url <url>` | Override origin with a repository Web URL or commit template such as `https://host/group/repo/-/commit/{sha}`. |
 | `--slices <N>` | Maximum snapshots, a positive integer. Default 36. Use 1 for the tip only. |
 | `--port <port>` | Bind a specific port from 1 to 65535. Otherwise choose a free port. |
 | `--no-open` | Print the preview URL without opening a browser. |
@@ -76,7 +79,7 @@ Cache schema, algorithm and filter versions are now 2. Version 1 caches are auto
 
 Analysis reads committed history without switching branches, staging changes or uploading data. Local edits are excluded. The preview listens only on `127.0.0.1`. After installation, analysis and viewing work offline.
 
-The tool writes its cache under `os.tmpdir()/git-strata-cache/` and exports to paths you choose. Reports and caches omit source files, full diffs, author email fields and absolute repository and cache paths. **Review before sharing.** Repository and branch names, relative paths, commit IDs and subjects are visible. Subjects may contain sensitive text. Exported HTML retains the recoverable original report, even when the current view excludes paths; view exclusions are not redaction. Do not publicly share reports containing sensitive paths.
+The tool writes its cache under `os.tmpdir()/git-strata-cache/` and exports to paths you choose. Reports and caches omit source files, full diffs, author email fields and absolute repository and cache paths. **Review before sharing.** Repository and branch names, relative paths, commit IDs, subjects and a remote commit URL may be present. View exclusions remain recoverable in ordinary reports. In Export HTML, choose physical removal of excluded paths (selected by default when exclusions exist), hide commit titles and remove the remote address to create a sanitized share. These settings are independent; hiding titles and removing the remote are opt-in. Retained names, paths and commit IDs still need review.
 
 ## Development
 
@@ -102,9 +105,7 @@ npm pack --dry-run
 
 Use `pnpm run dev:web` for the sample UI. Run `pnpm run bench` twice on the same revision and check `cacheHit` to distinguish a fresh analysis from a cached one. The fixture benchmark creates a deterministic temporary repository with 1,001 mainline commits and 1,000 paths (one commit per UTC day), and measures cold/warm runs; add `--no-cache` for a fresh-only measurement. Build first: benchmark output includes phase times, event counts, exclusion statistics, source coverage, JSON / injected HTML bytes and drilldown / commit size shares. `analysisMs` includes exclusion and attribution time. Linux RSS sampling may miss short-lived Git subprocesses.
 
-The browser performance test uses a deterministic 10,000-path × 36-snapshot report, three warmups and at least 30 samples per interaction; it records parse/first-ready time and file/directory exclusion, restoration and second-export p50/p95/max with device and Chromium version. The p95 target is <200 ms, recorded without a flaky hard assertion. Synthetic and current git-strata small-repository results do not replace an authorized real large-repository benchmark; that baseline remains outstanding.
-
-Measured on this synthetic fixture with a Ryzen 7 PRO 4750U / 4 logical CPUs / 15.62 GiB / WSL2 / Chromium 159.0.8154.58, using 30 samples per interaction after three warmups: file exclusion p95 was 836.3 ms and directory exclusion p95 was 800.3 ms, both exceeding the 200 ms target. Restoration p95 was 32.0 ms and second HTML export p95 was 77.4 ms. Real large-repository benchmarking remains unverified; incremental projection optimization will be evaluated next.
+The browser performance tests use a deterministic 10,000-path × 36-snapshot report in year, directory and language views. After three warmups, they record at least 30 samples per interaction, device/Chromium details and p50/p95/max. Exclusion and restoration P95 must stay below 200 ms; parsing, first readiness and HTML export are measured separately. This synthetic gate does not replace a real large-repository benchmark, which remains outstanding.
 
 README images currently use relative `assets/light.png` and `assets/dark.png` paths. npm rendering depends on repository URL rewriting; before release, verify the package page. If images fail, the minimal change is to use absolute raw image URLs derived from the existing `package.json` repository and the release commit. No unverified external image URL is supplied here.
 

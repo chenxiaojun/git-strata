@@ -98,3 +98,43 @@ test.describe('抽屉裁剪与路径省略', () => {
     })
   }
 })
+
+test('离线范围标签、热点折叠、Merge 计数与每次追加 100 条', async ({ page, context }, info) => {
+  const { readFile, writeFile } = await import('node:fs/promises')
+  const { pathToFileURL } = await import('node:url')
+  const { injectReport } = await import('../../src/shared/html.js')
+  const { normal } = await import('../fixtures/report.js')
+  const commits = Array.from({ length: 205 }, (_, i) => ({
+    sha: i.toString(16).padStart(40,'0'), authorYear: 2020, committedAt: i, subject: 'item ' + i, merge: i >= 203
+  }))
+  const hotspots = Array.from({ length: 21 }, (_, i) => ({
+    path: 'src/' + i, count: commits.length, cutoff: 205, minimum: 5, percentile: .05, commits: commits.map((_,id) => id)
+  }))
+  const target = info.outputPath('hotspots.html')
+  await writeFile(target, injectReport(await readFile('dist/web/template.html', 'utf8'), {
+    ...normal, commits, hotspots, analysis: { ...normal.analysis, include: ['src/'] }
+  }))
+  await context.setOffline(true)
+  await page.goto(pathToFileURL(target).href)
+  await expect(page.locator('.scope')).toHaveText('· Scope: src/')
+  await page.locator('.language').click()
+  await expect(page.locator('.scope')).toHaveText('· 范围: src/')
+  const rows = page.locator('.hotspots code')
+  await expect(rows).toHaveCount(20)
+  await page.getByText('展开全部 (21)').click()
+  await expect(rows).toHaveCount(21)
+  await page.getByText('收起', { exact: true }).click()
+  await expect(rows).toHaveCount(20)
+  await rows.first().click()
+  const toggle = page.getByRole('checkbox', { name: '包含 Merge 提交 (2)' })
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByText('关联提交 · 203')).toBeVisible()
+  await toggle.check()
+  await expect(page.getByText('关联提交 · 205')).toBeVisible()
+  await expect(page.locator('.commit')).toHaveCount(100)
+  await page.getByText('显示更多（剩余 105 条）').click()
+  await expect(page.locator('.commit')).toHaveCount(200)
+  await page.getByText('显示更多（剩余 5 条）').click()
+  await expect(page.locator('.commit')).toHaveCount(205)
+  await expect(page.locator('.more')).toHaveCount(0)
+})

@@ -30,11 +30,32 @@ export async function repository(git: Git, branch: string) {
   const shallow = await git.text('rev-parse', '--is-shallow-repository') === 'true'
   const boundary = shallow
     ? await readFile(resolve(root, await git.text('rev-parse', '--git-path', 'shallow')), 'utf8') : ''
-  const ref = branch === 'HEAD' ? branch : 'refs/heads/' + branch
+  const qualified = branch.startsWith('refs/heads/') || branch.startsWith('refs/remotes/')
+  const ref = branch === 'HEAD' || qualified ? branch : 'refs/heads/' + branch
   if (branch !== 'HEAD' && await optional(git, 'check-ref-format', ref) === null)
     throw new Error(`分支名无效：${branch}`)
-  const headSha = await optional(git, 'rev-parse', '--verify', '--quiet', '--end-of-options', ref + '^{commit}')
-  const name = branch === 'HEAD' ? await optional(git, 'symbolic-ref', '--short', '-q', 'HEAD') : branch
+  const resolveCommit = (target: string) => optional(git, 'rev-parse', '--verify', '--quiet', '--end-of-options', target + '^{commit}')
+  let headSha = await resolveCommit(ref)
+  if (!headSha && branch !== 'HEAD' && !qualified) headSha = await resolveCommit('refs/remotes/' + branch)
+  const name = branch === 'HEAD' ? (await optional(git, 'symbolic-ref', '-q', 'HEAD'))?.replace(/^refs\/heads\//, '') : branch
   if (!headSha && (branch !== 'HEAD' || !name)) throw new Error(`分支不存在：${branch}`)
   return { boundary, info: { name: basename(root), branch: name ?? 'HEAD', headSha, shallow } }
+}
+
+// 只列举本地已有的引用，忽略 origin/HEAD 等符号别名。
+export async function branches(git: Git) {
+  const { info } = await repository(git, 'HEAD')
+  const names = [info.branch]
+  const locals = new Set<string>()
+  const refs = await git.text('for-each-ref', '--sort=refname', '--format=%(refname)%09%(symref)', 'refs/heads', 'refs/remotes')
+  for (const row of refs.split('\n')) {
+    const [ref, alias] = row.split('\t')
+    if (!ref || alias) continue
+    const name = ref.split('/').slice(2).join('/')
+    if (ref.startsWith('refs/heads/')) {
+      locals.add(name)
+      if (name !== info.branch) names.push(name)
+    } else names.push(locals.has(name) ? ref : name)
+  }
+  return names
 }

@@ -9,7 +9,7 @@ import { hotspots, track } from './faults.js'
 import { PathRecorder } from './path-history.js'
 import { attribute, limits } from './git/attribution.js'
 import { blame, type FileState } from './git/blame.js'
-import { category } from './git/filters.js'
+import { category, inclusion } from './git/filters.js'
 import { changes, history, type Change } from './git/history.js'
 import { ignoreRevs, withIgnoreArgs } from './git/ignore-revs.js'
 import { repository } from './git/repository.js'
@@ -22,9 +22,11 @@ export interface Options {
   slices: number
   branch: string
   cache: boolean
+  include?: string[]
   exclude?: string[]
   respectIgnoreRevs?: boolean
   signal?: AbortSignal
+  onBranch?: (name: string) => void
   progress?: (slice: number, slices: number, done: number, files: number) => void
 }
 
@@ -34,10 +36,13 @@ export async function analyze(options: Options) {
   const start = performance.now()
   const cancel = new AbortController()
   const signal = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal
+  const include = [...new Set(options.include)].sort()
+  const inScope = inclusion(include)
   const patterns = [...new Set(options.exclude)].sort()
   const exclude = exclusions(patterns)
   const git = new Git(options.path, signal)
   const { info, boundary } = await repository(git, options.branch)
+  options.onBranch?.(info.branch)
   const { headSha } = info
   const metrics = {
     cacheHit: false, blameCalls: 0, reusedFiles: 0, gitCalls: 0, peakGit: 0,
@@ -52,7 +57,7 @@ export async function analyze(options: Options) {
   const requested = !!options.respectIgnoreRevs
   const ignore = requested && headSha ? await ignoreRevs(git, headSha) : []
   const store = options.cache && headSha
-    ? cache(git.cwd, headSha, options.slices, boundary, patterns, requested ? ignore : null) : undefined
+    ? cache(git.cwd, headSha, options.slices, boundary, patterns, requested ? ignore : null, include) : undefined
   const cached = await store?.read()
   signal.throwIfAborted()
   if (cached) {
@@ -62,7 +67,7 @@ export async function analyze(options: Options) {
   }
   const base: StrataReport = {
     schemaVersion, repository: info,
-    analysis: { slices: options.slices, exclude: patterns, ignoreRevs: { requested, count: ignore.length }, policy },
+    analysis: { slices: options.slices, include, exclude: patterns, ignoreRevs: { requested, count: ignore.length }, policy },
     summary: { commitCount: 0, fileCount: 0, totalLines: 0, dateRange: [] },
     snapshots: [], commits: [], faults: [], hotspots: [], cohorts: [], faultGroups: [],
     paths: [], states: [], events: [], intervals: [], excluded: [], noise: [], attribution: [],
@@ -80,8 +85,14 @@ export async function analyze(options: Options) {
   base.summary.commitCount = main.length
   base.summary.dateRange = [main[0].committedAt, main.at(-1)!.committedAt]
   const refs = new Map(commits.map((c,i) => [c.sha, i]))
+  const scoped = include.length ? new Set<number>() : undefined
   const known = new Map<string, BlobInfo>()
-  const edits = new Map<string, string[]>()
+  const touches = new Map<string, number[]>()
+  function touch(path: string, ref: number) {
+    if (!touches.has(path)) touches.set(path, [])
+    touches.get(path)!.push(ref)
+  }
+  const edits = new Map<string, number[]>()
   const recorder = new PathRecorder(base, commits)
   const excluded = new Excluded()
   const targets: Target[] = []
@@ -94,7 +105,7 @@ export async function analyze(options: Options) {
   async function flushEdits() {
     await classify(git, pending.map(({ change }) => change.blob), known)
     for (const { change, id } of pending)
-      if (!known.get(change.blob)!.binary) track(edits, change, id)
+      if (!known.get(change.blob)!.binary) track(edits, change, refs.get(id)!)
     pending.length = 0
   }
 
@@ -164,20 +175,37 @@ export async function analyze(options: Options) {
     // --root 的首条 raw diff 从空树开始，--slices 1 也完整累积到末片。
     for await (const { id, files } of changes(git, headSha)) {
       if (id !== main[index]?.sha) throw new Error('主线历史与变更记录不一致')
-      interval.push(refs.get(id)!)
+      const ref = refs.get(id)!
+      let relevant = !scoped
       for (const change of files) {
         const { path, oldPath, mode, blob } = change
-        if (oldPath) {
+        const previous = oldPath ?? path
+        const wasIncluded = inScope(previous) && category(previous, change.oldMode, exclude) === 'included'
+        if (wasIncluded) {
+          relevant = true
+          touch(previous, ref)
+        }
+        if (oldPath && inScope(oldPath)) {
           touched.set(oldPath, '')
           excluded.set(oldPath, 'other')
-          renames.set(path, oldPath)
+          if (inScope(path)) renames.set(path, oldPath)
         }
+        if (!inScope(path)) continue
         const kind = category(path, mode, exclude)
+        if (kind === 'included') {
+          relevant = true
+          if (!wasIncluded || oldPath) touch(path, ref)
+        }
         excluded.set(path, kind, blob)
-        if (kind === 'included') pending.push({ id, change })
+        if (kind === 'included') pending.push({ id, change: oldPath && !inScope(oldPath)
+          ? { ...change, oldPath: undefined, status: 'A' } : change })
         // 删除、改名及改回原内容均保留触及标记。
         touched.set(path, kind === 'included' ? blob : '')
         if (pending.length >= 1024) await flushEdits()
+      }
+      if (relevant) {
+        interval.push(ref)
+        scoped?.add(ref)
       }
       if (samples.has(index)) await snapshot(ignoreArgs)
       index++
@@ -185,6 +213,23 @@ export async function analyze(options: Options) {
   })
   if (index !== main.length) throw new Error('主线历史未完整解析')
   base.hotspots = hotspots(edits)
+  const sampled = new Set(base.paths)
+  base.touches = [...touches].filter(([path]) => sampled.has(path) || edits.has(path)).map(([path, commits]) => ({ path, commits }))
+  base.modifications = [...edits].filter(([, ids]) => ids.length).map(([path, commits]) => ({ path, commits }))
+  // 保留主线采样锚点。旁支和跨目录改名的真实写入来源仍需保留。
+  if (scoped) {
+    base.summary.commitCount = scoped.size
+    for (const state of base.states) for (const origin of state.origins) scoped.add(origin)
+    const ordered = [...scoped].sort((a,b) => a-b)
+    base.commits = ordered.map(id => commits[id])
+    const indices = new Map(ordered.map((id, index) => [id, index]))
+    const remap = (id: number) => indices.get(id)!
+    for (const state of base.states) state.origins = state.origins.map(remap)
+    for (const entry of base.touches) entry.commits = entry.commits.map(remap)
+    for (const entry of base.modifications) entry.commits = entry.commits.map(remap)
+    for (const hotspot of base.hotspots) hotspot.commits = hotspot.commits.map(remap)
+    base.intervals = base.intervals.map(ids => ids.map(remap))
+  }
   const report = project(base)
   const faults = new Set(report.faults.map(f => f.interval))
   // 常驻的大文件不能让后续每个无关窗口都触发归因。
@@ -199,7 +244,7 @@ export async function analyze(options: Options) {
     const ids = report.intervals[i]
     const gain = report.snapshots[i+1].totalLines - report.snapshots[i].totalLines
     return Math.abs(delta) >= policy.bulkLines || Math.abs(gain) >= policy.bulkLines || noisy.has(i) ||
-      (faults.has(i) && ids.filter(id => commits[id].merge).length * 2 >= ids.length)
+      (faults.has(i) && ids.filter(id => report.commits[id].merge).length * 2 >= ids.length)
   })
   const statsStart = performance.now()
   const incomplete = await excluded.finish(git, known, report, windows)

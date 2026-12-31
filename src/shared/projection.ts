@@ -1,3 +1,4 @@
+import { adjust, directoryOf, groupCounts, groupLayers, languageOf, type GroupDimension } from './dimensions.js'
 import type { Attribution, Counts, PathState, Ranking, Snapshot, StrataReport } from './schema.js'
 import { detect, groupFaults } from './fault-policy.js'
 import { exclusions } from './exclusions.js'
@@ -5,28 +6,36 @@ import { noiseAt, type LargeFile } from './noise.js'
 
 export function rank(files: Map<string, number>): Ranking {
   const dirs = new Map<string, number>()
-  for (const [path, value] of files) {
-    if (!value) continue
-    let slash = path.indexOf('/')
-    if (slash < 0) dirs.set('.', (dirs.get('.') ?? 0) + value)
-    while (slash >= 0) {
-      const dir = path.slice(0, slash)
-      dirs.set(dir, (dirs.get(dir) ?? 0) + value)
-      slash = path.indexOf('/', slash + 1)
-    }
+  for (const [path, value] of files) addDirectories(dirs, path, value)
+  return ranking(files, dirs)
+}
+
+function addDirectories(dirs: Map<string, number>, path: string, value: number) {
+  let slash = path.indexOf('/')
+  if (slash < 0) dirs.set('.', (dirs.get('.') ?? 0) + value)
+  while (slash >= 0) {
+    const dir = path.slice(0, slash)
+    dirs.set(dir, (dirs.get(dir) ?? 0) + value)
+    slash = path.indexOf('/', slash + 1)
   }
+}
+
+function ranking(files: Map<string, number>, dirs: Map<string, number>): Ranking {
   function top(values: Map<string, number>) {
     const entries: Ranking['files'] = []
     let total = 0
-    for (const [path, lines] of values) {
-      if (!lines) continue
+    values.forEach((lines, path) => {
+      if (!lines) return
       total++
+      const last = entries[9]
+      if (last && (Math.abs(lines) < Math.abs(last.lines) ||
+        (Math.abs(lines) === Math.abs(last.lines) && path >= last.path))) return
       const index = entries.findIndex(e => Math.abs(lines) > Math.abs(e.lines) ||
         (Math.abs(lines) === Math.abs(e.lines) && path < e.path))
       if (index >= 0) entries.splice(index, 0, { path, lines })
       else if (entries.length < 10) entries.push({ path, lines })
       if (entries.length > 10) entries.pop()
-    }
+    })
     return { entries, total }
   }
   const f = top(files), d = top(dirs)
@@ -39,7 +48,7 @@ function total(state?: PathState) {
 
 function snapshot(report: StrataReport, index: number, active: Map<number, PathState>) {
   const { sha, timestamp, effectiveTime } = report.snapshots[index]
-  const byYear = new Map<number, { files: Map<string, number>; origins: Set<string> }>()
+  const byYear = new Map<number, { files: Map<string, number>; origins: Set<number> }>()
   const cohortLines: Counts = {}
   const large: LargeFile[] = []
   let totalLines = 0
@@ -54,12 +63,12 @@ function snapshot(report: StrataReport, index: number, active: Map<number, PathS
     }
     for (const origin of state.origins) {
       const commit = report.commits[origin]
-      byYear.get(commit.authorYear)!.origins.add(commit.sha)
+      byYear.get(commit.authorYear)!.origins.add(origin)
     }
   }
   const drilldown: Snapshot['drilldown'] = {}
   for (const [year, group] of byYear)
-    drilldown[year] = { ...rank(group.files), commits: [...group.origins].sort() }
+    drilldown[year] = { ...rank(group.files), commits: [...group.origins].sort((a,b) => a-b) }
   return { large, value: { sha, timestamp, effectiveTime, totalLines, fileCount: active.size, cohortLines, drilldown } }
 }
 
@@ -71,11 +80,8 @@ export function project(report: StrataReport, patterns: string[] = []): StrataRe
     if (!exclude(report.paths[id])) for (const [slice, state] of events) changes[slice].set(id, state)
   })
   const active = new Map<number, PathState>()
-  const snapshots: Snapshot[] = []
-  const faults: StrataReport['faults'] = []
-  const noise: StrataReport['noise'] = []
-  const policy = report.analysis.policy
-  for (const [i, events] of changes.entries()) {
+  return assemble(report, patterns, exclude, i => {
+    const events = changes[i]
     const deltas = new Map<string, number>()
     for (const [id, key] of events) {
       const state = key === null ? undefined : report.states[key]
@@ -83,14 +89,27 @@ export function project(report: StrataReport, patterns: string[] = []): StrataRe
       if (state) active.set(id, state)
       else active.delete(id)
     }
-    const { value, large } = snapshot(report, i, active)
+    return { ...snapshot(report, i, active), rankChanges: () => rank(deltas) }
+  })
+}
+
+type Slice = { value: Snapshot; large: LargeFile[]; rankChanges: () => Ranking }
+
+function assemble(report: StrataReport, patterns: string[], exclude: (path: string) => boolean,
+  read: (index: number) => Slice): StrataReport {
+  const snapshots: Snapshot[] = []
+  const faults: StrataReport['faults'] = []
+  const noise: StrataReport['noise'] = []
+  const policy = report.analysis.policy
+  for (let i = 0; i < report.snapshots.length; i++) {
+    const { value, large, rankChanges } = read(i)
     snapshots.push(value)
-    noise.push(...noiseAt(i, large))
+    noise.push(...noiseAt(i, large.sort((a,b) => a.id-b.id)))
     if (!i) continue
     const fault = detect(snapshots[i-1], value, i-1, policy)
     if (fault?.kind === 'bulk_import')
       noise.push({ reason: 'bulk_import', slice: i, lines: fault.delta, paths: [] })
-    if (fault) faults.push({ ...fault, ...rank(deltas), commits: report.intervals[i-1].map(id => report.commits[id].sha) })
+    if (fault) faults.push({ ...fault, ...rankChanges(), commits: report.intervals[i-1] })
   }
   noise.push(...report.noise.filter(n => n.excluded))
   const last = snapshots.at(-1)
@@ -103,4 +122,99 @@ export function project(report: StrataReport, patterns: string[] = []): StrataRe
   })
   return { ...report, snapshots, cohorts, faults, faultGroups: groupFaults(faults, snapshots, policy),
     hotspots: report.hotspots.filter(h => !exclude(h.path)), summary, noise, attribution }
+}
+
+type YearGroup = {
+  lines: number
+  files: Map<string, number>
+  directories: Map<string, number>
+  origins: Map<number, number>
+}
+
+// 每个页面独享一份可变索引。只返回新读数和排名，之前的报告不引用这些 Map。
+export function createProjection(report: StrataReport) {
+  const slices = report.snapshots.map(() => ({
+    groups: groupCounts(), fileCount: 0, totalLines: 0, years: new Map<number, YearGroup>(),
+    large: new Map<number, LargeFile>(), deltaDirs: new Map<string, number>(), deltas: new Map<string, number>()
+  }))
+  const hidden = new Set<number>()
+
+  function apply(id: number, sign: 1 | -1) {
+    const path = report.paths[id], events = report.events[id]
+    const root = directoryOf(path), nested = directoryOf(path, true), language = languageOf(path)
+    let previous = 0
+    for (let k = 0; k < events.length; k++) {
+      const [start, key] = events[k]
+      const state = key === null ? undefined : report.states[key]
+      const lines = total(state)
+      if (start && lines !== previous) {
+        const { deltas, deltaDirs } = slices[start]
+        addDirectories(deltaDirs, path, sign * (lines - previous))
+        if (sign > 0) deltas.set(path, lines - previous)
+        else deltas.delete(path)
+      }
+      previous = lines
+      if (!state) continue
+      const end = events[k+1]?.[0] ?? slices.length
+      const counts = Object.entries(state.lines)
+      for (let i = start; i < end; i++) {
+        const slice = slices[i]
+        adjust(slice.groups.directory, root, sign * lines)
+        adjust(slice.groups.nested, nested, sign * lines)
+        adjust(slice.groups.language, language, sign * lines)
+        slice.fileCount += sign
+        slice.totalLines += sign * lines
+        if (state.large) {
+          if (sign > 0) slice.large.set(id, { id, path, lines, ...state.large })
+          else slice.large.delete(id)
+        }
+        for (const [year, count] of counts) {
+          let group = slice.years.get(+year)
+          if (!group) {
+            group = { lines: 0, files: new Map(), directories: new Map(), origins: new Map() }
+            slice.years.set(+year, group)
+          }
+          group.lines += sign * count
+          if (sign > 0) group.files.set(path, count)
+          else group.files.delete(path)
+          addDirectories(group.directories, path, sign * count)
+        }
+        // 多个文件可能共享一个来源，最后一个引用移除后才从钻探中消失。
+        for (const origin of state.origins) {
+          const refs = slice.years.get(report.commits[origin].authorYear)!.origins
+          const n = (refs.get(origin) ?? 0) + sign
+          if (n) refs.set(origin, n)
+          else refs.delete(origin)
+        }
+      }
+    }
+  }
+
+  report.paths.forEach((_, id) => apply(id, 1))
+  function update(patterns: string[]) {
+    const exclude = exclusions(patterns)
+    report.paths.forEach((path, id) => {
+      const skip = exclude(path)
+      if (skip === hidden.has(id)) return
+      if (skip) hidden.add(id)
+      else hidden.delete(id)
+      apply(id, skip ? -1 : 1)
+    })
+    if (!patterns.length) return report
+    return assemble(report, patterns, exclude, i => {
+      const { fileCount, totalLines, years, large, deltas, deltaDirs } = slices[i]
+      const drilldown: Snapshot['drilldown'] = {}, cohortLines: Counts = {}
+      for (const [year, group] of years) {
+        if (!group.files.size) continue
+        cohortLines[year] = group.lines
+        drilldown[year] = { ...ranking(group.files, group.directories), commits: [...group.origins.keys()].sort((a,b) => a-b) }
+      }
+      return { value: { ...report.snapshots[i], fileCount, totalLines, cohortLines, drilldown },
+        large: [...large.values()], rankChanges: () => ranking(deltas, deltaDirs) }
+    })
+  }
+  function groups(dimension: GroupDimension, [start, end]: [number, number]) {
+    return groupLayers(slices.slice(start, end + 1).map(s => s.groups), dimension)
+  }
+  return Object.assign(update, { groups })
 }

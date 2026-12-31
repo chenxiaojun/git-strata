@@ -30,7 +30,7 @@ test('PNG 真实像素尺寸为两倍，背景不透明且保留主题岩层', a
   }
 })
 
-test('PNG 标题元信息采用当前帧行数、百分比和 ignore 口径，导出自动暂停', async ({ page, offlineUrl }) => {
+test('PNG 标题元信息采用选区末端行数、百分比和 ignore 口径', async ({ page, offlineUrl }) => {
   expect(offlineUrl).toMatch(/^file:/)
   await page.evaluate(() => {
     const texts: string[] = []
@@ -40,15 +40,13 @@ test('PNG 标题元信息采用当前帧行数、百分比和 ignore 口径，�
       texts.push(args[0]); return fill.apply(this,args)
     }
   })
-  await page.getByRole('button', { name: '100%', exact: true }).click()
-  await page.clock.install()
-  await page.getByRole('button', { name: '▶ Play evolution' }).click()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await page.getByRole('slider').last().press('Home')
   const event = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export PNG' }).click()
   await event
   const texts = await page.evaluate(() => (window as unknown as { posterTexts: string[] }).posterTexts)
-  expect(texts.join(' ')).toContain('Live lines 1,000')
-  expect(texts.join(' ')).toContain('100%')
-  expect(texts.join(' ')).toContain('Ignore revisions: default 0')
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0)
+  expect(texts.join(' ')).toContain('Current lines 2,000')
+  expect(texts.join(' ')).toContain('Share')
+  expect(texts.join(' ')).not.toMatch(/Ignore revisions|Ignored|KLOC/)
 })

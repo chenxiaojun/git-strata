@@ -30,6 +30,7 @@ export interface Change {
   oldPath?: string
   status: string
   similarity?: number
+  oldMode: string
   mode: string
   blob: string
 }
@@ -48,12 +49,12 @@ export async function* changes(git: Git, sha: string) {
       files = []
       continue
     }
-    const [, mode, , blob, kind] = field.split(' ')
+    const [oldMode, mode, , blob, kind] = field.slice(1).split(' ')
     const status = kind[0]
     const oldPath = status === 'R' ? (await records.next()).value : undefined
     const path = (await records.next()).value
     if (typeof path !== 'string') throw new Error('Git 变更记录不完整')
-    files.push({ path, oldPath: oldPath || undefined, status, mode, blob, similarity: +kind.slice(1) })
+    files.push({ path, oldPath: oldPath || undefined, status, oldMode, mode, blob, similarity: +kind.slice(1) })
   }
   if (id) yield { id, files }
 }

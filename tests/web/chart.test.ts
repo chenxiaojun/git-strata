@@ -30,16 +30,22 @@ test('默认浅色英文，切换主题及语言不改变岩层坐标', async ()
   view = render({ ...normal, repository: { ...normal.repository, shallow: true } })
   const { root, get, mouse } = view
   const path = get('.layer').getAttribute('d')
+  expect(get('.branch').getAttribute('title')).toBe('This report covers the main branch. To switch branches, run git-strata --branch <name>.')
+  expect(get('.branch').matches('button,select,[role=button]')).toBe(false)
   expect(get('.sheet').getAttribute('data-theme')).toBe('light')
   for (const label of [en.commits, en.shallow, en.cohorts, en.section, en.faults])
     expect(root.textContent).toContain(label)
   expect(root.querySelectorAll('.layer')).toHaveLength(normal.cohorts.length)
   expect(root.querySelectorAll('.fault')).toHaveLength(normal.faults.length)
-  expect(get('.axes').textContent).toContain('KLOC')
+  expect(get('.axes').textContent).not.toContain('KLOC')
+  expect(get('.axes').textContent).toContain('20k')
+  expect([...root.querySelectorAll('dt')].map(el => el.textContent)).toEqual(['Commits','Files','Current lines'])
+  expect(get('.section-title').textContent).toContain(en.linesHint)
   await mouse('.theme', 'click')
   await mouse('.language', 'click')
   expect(get('.sheet').getAttribute('data-theme')).toBe('dark')
   expect(document.documentElement.lang).toBe('zh-CN')
+  expect(get('.branch').getAttribute('title')).toBe('当前报告对应 main 分支；切换分支请运行 git-strata --branch <分支名>')
   for (const label of [zh.commits, zh.shallow, zh.cohorts, zh.section, zh.faults])
     expect(root.textContent).toContain(label)
   expect(get('.layer').getAttribute('d')).toBe(path)
@@ -50,14 +56,22 @@ test('悬停吸附最近切片并显示年份和行数，读数支持语言切�
   const { mouse, get, root } = view
   await mouse('.layer', 'mousemove')
   expect(get('.crosshair').textContent).toContain('20,780')
-  expect(get('.crosshair').textContent).toContain('2018 · Cohort')
+  expect(get('.crosshair').textContent).toContain('Written in 2018')
   await mouse('.language', 'click')
-  await mouse('.layer', 'mousemove', 1053)
+  await mouse('.layer', 'mousemove', 1031)
   expect(get('.crosshair').textContent).toContain('98,642')
   expect(get('.crosshair').textContent).toContain(zh.date)
   expect(get('.crosshair').textContent).toContain(zh.cohort)
   await mouse('.plot', 'mouseleave')
   expect(root.querySelector('.crosshair')).toBeNull()
+})
+
+test.each([0, 2])('忽略列表仅在生效时显示，条数 %i', async count => {
+  view = render({ ...normal, analysis: { ...normal.analysis, ignoreRevs: { requested: true, count } } })
+  for (const t of [en,zh]) {
+    if (t === zh) await view.mouse('.language', 'click')
+    expect(view.root.querySelector('.diagnosis > small')?.textContent).toBe(count ? t.ignored(count) : undefined)
+  }
 })
 
 test('点击分别发出岩层年份与切片 SHA、断层区间起止 SHA', async () => {

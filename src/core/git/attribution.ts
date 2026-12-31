@@ -1,7 +1,7 @@
 import type { Attribution, ChangeStat, StrataReport } from '../../shared/schema.js'
 import type { Target } from '../aggregate.js'
 import { exclusions } from '../../shared/exclusions.js'
-import { category } from './filters.js'
+import { category, inclusion } from './filters.js'
 import { diffFlags } from './history.js'
 import { Git, OutputLimit, type Budget } from './runner.js'
 
@@ -51,7 +51,8 @@ async function investigate(git: Git, report: StrataReport, parents: Map<string, 
   const range = from + '..' + to
   const paths = target.paths.slice(0, cap.paths)
   const exclude = exclusions(report.analysis.exclude)
-  const include = (path: string) => category(path, '100644', exclude) === (cache ? 'cache' : 'included')
+  const inScope = inclusion(report.analysis.include)
+  const include = (path: string) => inScope(path) && category(path, '100644', exclude) === (cache ? 'cache' : 'included')
   const log = async (args: string[], count: number, filter: string[]) => {
     const ids: string[] = []
     for await (const id of git.records(['log', '--full-history', '--no-notes', '--format=%H',

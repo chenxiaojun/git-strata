@@ -46,18 +46,22 @@ test('中途取消停止分析，不产生有效缓存', async () => {
   })
 })
 
-test('v2 文件名及指纹隔离，排除顺序与重复项不影响命中，旧缓存原样保留', async () => {
+test('v3 文件名及指纹隔离，排除顺序与重复项不影响命中，旧缓存原样保留', async () => {
   await withRepo([{files:{a:'a',b:'b',c:'c'}}],async path=>{
     const params = {...options(path),cache:true}
     const cold = await analyze({...params,exclude:['a','b']})
     const store = cache(path,cold.report.repository.headSha!,36,'',['a','b'])
-    expect(basename(store.file)).toMatch(/^report-v2-[0-9a-f]{64}\.json$/)
+    expect(basename(store.file)).toMatch(/^report-v3-[0-9a-f]{64}\.json$/)
     const old = join(dirname(store.file),'report-v1.json')
     await writeFile(old,'legacy')
     expect((await analyze({...params,exclude:['b','a','a']})).metrics.cacheHit).toBe(true)
     const different = await analyze({...params,exclude:['a']})
     expect(different.metrics.cacheHit).toBe(false)
     expect(different.report.paths).toEqual(['b','c'])
+    const scoped = await analyze({...params,include:['c','a'],exclude:['a']})
+    expect(scoped.metrics).toMatchObject({cacheHit:false,blameCalls:1})
+    expect(scoped.report.paths).toEqual(['c'])
+    expect((await analyze({...params,include:['a','c','c'],exclude:['a']})).metrics.cacheHit).toBe(true)
     expect(await readFile(old,'utf8')).toBe('legacy')
   })
 })

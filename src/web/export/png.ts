@@ -1,3 +1,6 @@
+import { mineralToken } from '../chart/palette'
+import type { Groups } from '../../shared/dimensions'
+import { groupLabel } from '../chart/groups'
 import type { StrataReport } from '../../shared/schema'
 import type { Labels } from '../i18n/en'
 import { download } from './html'
@@ -18,13 +21,14 @@ function standalone(svg: SVGSVGElement) {
   return copy
 }
 
-export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Labels) {
+export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Labels, groups?: Groups) {
   const css = getComputedStyle(svg)
   const width = Math.round(svg.viewBox.baseVal.width)
   const height = Math.round(svg.viewBox.baseVal.height)
-  const years = [...report.cohorts].sort((a, b) => a - b)
-  const columns = Math.max(1, Math.floor((width - 32) / 78))
-  const rows = Math.ceil(years.length / columns)
+  const labels = groups ? groups.keys.map(key => groupLabel(key, t)) : [...report.cohorts].sort((a, b) => a - b).map(String)
+  const cell = groups ? Math.min(width - 32, Math.max(110, ...labels.map(s => 42 + s.length * 10))) : 78
+  const columns = Math.max(1, Math.floor((width - 32) / cell))
+  const rows = Math.ceil(labels.length / columns)
   const top = 72
   const footer = 36 + rows * 22
   // 常规海报沿用画布逻辑尺寸，长图例额外换行，保留足够的剖面空间。
@@ -33,6 +37,7 @@ export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Lab
   const copy = standalone(svg)
   // 只压缩剖面高度，刻度文字围绕各自的基线反向缩放。
   for (const label of copy.querySelectorAll('text')) {
+    if (label.classList.contains('year-label')) continue
     const y = Number(label.getAttribute('y'))
     label.setAttribute('transform', `translate(0 ${y}) scale(1 ${height / graphHeight}) translate(0 ${-y})`)
   }
@@ -56,17 +61,17 @@ export async function exportPng(svg: SVGSVGElement, report: StrataReport, t: Lab
     ctx.fillText(report.repository.name + ' · ' + report.repository.branch, 16, 32, width - 32)
     ctx.font = '13px monospace'
     const meta = [t.section, t.lines + ' ' + report.summary.totalLines.toLocaleString(t.locale),
-      t.commits + ' ' + report.summary.commitCount.toLocaleString(t.locale), svg.dataset.mode ?? 'KLOC',
-      'Ignore revisions: ' + (report.analysis.ignoreRevs.requested ? (report.analysis.ignoreRevs.count ? 'applied ' : 'requested ') : 'default ') + report.analysis.ignoreRevs.count]
+      t.commits + ' ' + report.summary.commitCount.toLocaleString(t.locale), svg.dataset.mode ?? t.lineCount]
+    if (report.analysis.ignoreRevs.count > 0) meta.push(t.ignored(report.analysis.ignoreRevs.count))
     ctx.fillText(meta.join('  /  '), 16, 57, width - 32)
-    ctx.fillText(t.cohorts, 16, posterHeight - footer + 12)
-    years.forEach((year, i) => {
-      const x = 16 + (i % columns) * 78
+    ctx.fillText(groups ? t.group[groups.dimension] : t.cohorts, 16, posterHeight - footer + 12)
+    labels.forEach((label, i) => {
+      const x = 16 + (i % columns) * cell
       const y = posterHeight - footer + 34 + Math.floor(i / columns) * 22
-      ctx.fillStyle = css.getPropertyValue('--rock-' + i % 8)
+      ctx.fillStyle = css.getPropertyValue(mineralToken(i, groups?.keys[i] === ''))
       ctx.fillRect(x, y - 10, 20, 11)
       ctx.fillStyle = css.getPropertyValue('--ink')
-      ctx.fillText(String(year), x + 26, y)
+      ctx.fillText(label, x + 26, y, cell - 32)
     })
     const blob = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(data => data ? resolve(data) : reject(new Error('PNG 编码失败')), 'image/png'))

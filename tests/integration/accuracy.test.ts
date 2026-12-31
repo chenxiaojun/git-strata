@@ -60,7 +60,7 @@ test('合并只采样第一父链，blame 保留旁支原始年份和 Commit', a
     expect(report.snapshots).toHaveLength(3)
     expect(report.snapshots[2].cohortLines).toEqual({ 2014: 2, 2015: 2, 2016: 1 })
     const side = report.commits.find(c => c.authorYear === 2015)!
-    expect(report.snapshots[2].drilldown[2015].commits).toEqual([side.sha])
+    expect(report.snapshots[2].drilldown[2015].commits).toEqual([report.commits.indexOf(side)])
     await compare(path, 2)
   })
 })

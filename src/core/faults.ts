@@ -1,7 +1,7 @@
 import type { Hotspot } from '../shared/schema.js'
 import type { Change } from './git/history.js'
 
-export function hotspots(paths: Map<string, string[]>): Hotspot[] {
+export function hotspots(paths: Map<string, number[]>): Hotspot[] {
   const percentile = 0.05, minimum = 5
   const ranked = [...paths].sort(([, a], [, b]) => b.length - a.length)
   if (!ranked.length) return []
@@ -11,10 +11,10 @@ export function hotspots(paths: Map<string, string[]>): Hotspot[] {
 }
 
 // 保留历史中已删除文件的修改记录，纯重命名只迁移记录。
-export function track(paths: Map<string, string[]>, change: Change, sha: string) {
+export function track(paths: Map<string, number[]>, change: Change, id: number) {
   const { path, oldPath, status } = change
   const ids = paths.get(oldPath ?? path) ?? []
   if (oldPath) paths.delete(oldPath)
-  if (status === 'M' || (status === 'R' && change.similarity !== 100)) ids.push(sha)
+  if (status === 'M' || (status === 'R' && change.similarity !== 100)) ids.push(id)
   paths.set(path, ids)
 }

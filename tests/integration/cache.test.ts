@@ -9,7 +9,7 @@ test('跨进程忽略损坏缓存，禁用时保留原文件，重算后恢复�
   await withRepo([{ files: { a: 'one' } }, { files: { a: 'two' } }], async path => {
     const report = await jsonReport(path)
     const store = cache(path, report.repository.headSha!, 36, '')
-    expect(basename(store.file)).toMatch(/^report-v2-[0-9a-f]{64}\.json$/)
+    expect(basename(store.file)).toMatch(/^report-v3-[0-9a-f]{64}\.json$/)
     const raw = await readFile(store.file, 'utf8')
     const data = JSON.parse(raw)
     data.report.summary.totalLines = 999
