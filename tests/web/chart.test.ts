@@ -93,7 +93,7 @@ test.each([single, longSpan, normal])('有效画布与四边刻度不产生非�
   expect(marks.some(mark => /h-3M.*h3$/.test(mark!))).toBe(true)
   expect(marks.some(mark => /v-9M.*v9$/.test(mark!))).toBe(true)
   expect(marks.some(mark => /h-9M.*h9$/.test(mark!))).toBe(true)
-  expect(view.root.querySelectorAll('.legend span')).toHaveLength(report.cohorts.length)
+  expect(view.root.querySelectorAll('.legend button')).toHaveLength(report.cohorts.length)
 })
 
 test.each([[empty, en.empty, zh.empty], [zero, en.zero, zh.zero]] as const)('空状态区分仓库无提交与零行 %#', async (report, english, chinese) => {

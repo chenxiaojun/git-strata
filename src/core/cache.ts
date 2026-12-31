@@ -17,7 +17,7 @@ export function cache(root: string, sha: string, slices: number, boundary: strin
   const optionsDigest = digest(JSON.stringify([exclude, ignore, include]))
   const file = join(dir, 'report-v' + schemaVersion + '-' + optionsDigest + '.json')
   const metadata = {
-    schemaVersion, optionsDigest, algorithmVersion: 3, filterVersion: 4, shallowBoundary: digest(boundary),
+    schemaVersion, optionsDigest, algorithmVersion: 4, filterVersion: 4, shallowBoundary: digest(boundary),
     repoHash, resolvedSha: sha, requestedSlices: slices
   }
   return {

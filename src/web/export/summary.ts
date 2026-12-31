@@ -1,6 +1,6 @@
 import { exclusions } from '../../shared/exclusions'
-import { day, history, type SelectionReport } from '../chart/view'
-import { diagnose } from '../chart/diagnosis'
+import { day, history, lastChange, type SelectionReport } from '../chart/view'
+import { recentText } from '../chart/diagnosis'
 import { groupLabel } from '../chart/groups'
 import type { Labels } from '../i18n/en'
 
@@ -12,19 +12,25 @@ function code(value: string) {
 
 export function rankings(report: SelectionReport, t: Labels, format = (s: string) => s) {
   const shares = (entries: [string, number][]) => entries.map(([key,n]) =>
-    format(groupLabel(key,t)) + ' ' + (100 * n / report.summary.totalLines).toFixed(1) + '%').join(' · ') || t.none
-  const files = report.topChanges.map(([path,n],i) =>
-    (i+1) + '. ' + format(path) + ' · ' + t.changes + ' ' + n.toLocaleString(t.locale))
-  return { directories: shares(report.topDirectories), languages: shares(report.topLanguages), files }
+    format(groupLabel(key,t)) + ' ' + (report.summary.totalLines ? 100 * n / report.summary.totalLines : 0).toFixed(1) + '%').join(' · ') || t.none
+  const files = report.topChanges.map(({path,count,commits},i) =>
+    (i+1) + '. ' + format(path) + ' · ' + t.changes + ' ' + count.toLocaleString(t.locale) + ' · ' + t.modified + ' ' + lastChange(report, commits))
+  const { keys, lines } = report.languageGroups
+  const last = lines.at(-1)
+  const languages = shares(keys.map((key, i) => [key, last![i]]))
+  return { directories: shares(report.topDirectories), languages, files }
 }
 
 export function markdownSummary(report: SelectionReport, patterns: string[], t: Labels) {
   const { repository, analysis, snapshots, summary } = report
-  const { early, jump, age } = diagnose(snapshots)
+  const { jump, age } = report.diagnosis
   const { directories, languages, files } = rankings(report, t, code)
+  const other = report.otherLanguages
+  const otherLines = report.languageGroups.keys.at(-1) === '' ? report.languageGroups.lines.at(-1)!.at(-1)! : 0
+  const breakdown = otherLines > 0 && otherLines * 20 >= summary.totalLines
+    ? ' (' + other.map(([key]) => code(key || t.unclassified)).join(', ') + ')' : ''
   const date = (i: number) => day(snapshots[i].effectiveTime)
   const span = (a: number, b: number) => date(a) + ' → ' + date(b)
-  const percent = (n: number) => (100 * n).toFixed(1) + '%'
   const number = (n: number) => n.toLocaleString(t.locale)
   const rules = [...new Set([...analysis.exclude, ...patterns])]
   const excluded = exclusions(rules)
@@ -41,11 +47,11 @@ export function markdownSummary(report: SelectionReport, patterns: string[], t: 
     ...(rules.length ? ['- ' + t.excludedRules + ' ' + number(rules.length)] : []),
     '- ' + t.commits + ' ' + number(summary.commitCount) + ' · ' + t.files + ' ' + number(summary.fileCount) + ' · ' + t.lines + ' ' + number(summary.totalLines),
     '', '### ' + t.insights, '',
-    '- ' + t.earlyYears + ' ' + (early === null ? '—' : percent(early)),
+    '- ' + recentText(report.diagnosis, t),
     '- ' + t.largestJump + ' ' + (jump ? (jump.delta > 0 ? '+' : '') + number(jump.delta) + ' ' + t.lineUnit + ' (' + span(jump.index,jump.index+1) + ')' : '—'),
     '- ' + t.medianAge + ' ' + (age === null ? '—' : number(age) + ' ' + t.ageUnit),
     '- ' + t.topDirectories + ' · ' + directories,
-    '- ' + t.topLanguages + ' · ' + languages,
+    '- ' + t.topLanguages + ' · ' + languages + breakdown,
     '', '### ' + t.windowTop, '', ...(files.length ? files : [t.none])
   ].join('\n')
 }

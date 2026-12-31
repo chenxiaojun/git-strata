@@ -32,9 +32,13 @@ const height = computed(() => h.value - 82)
 const chart = computed(() => geometry(props.report.snapshots, props.report.cohorts, width.value, height.value, props.percent, props.groups))
 const faultPositions = computed(() => new Map(props.report.snapshots.map((s,i) => [s.sha, chart.value.positions[i]])))
 const hasLines = computed(() => props.report.snapshots.some(s => s.totalLines > 0))
+const pointed = ref<number>()
+const focused = ref<number>()
+const active = computed(() => pointed.value ?? focused.value)
 const hover = ref<{ index: number; y: number; year?: number }>()
 watch(chart, () => { hover.value = undefined })
 
+watch(() => props.groups?.dimension, () => { pointed.value = focused.value = undefined })
 let observer: ResizeObserver
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => {
@@ -57,8 +61,17 @@ function locate(event: MouseEvent) {
 
 function selectLayer(event: MouseEvent, year: number) {
   const hit = locate(event)
-  if (!hit) return
-  const sha = props.report.snapshots[hit.index].sha
+  if (hit) openLayer(year, hit.index)
+}
+
+function selectLegend(year: number) {
+  const index = props.report.snapshots.findLastIndex((s,i) =>
+    (props.groups ? props.groups.lines[i][year] : s.cohortLines[year]) > 0)
+  if (index >= 0) openLayer(year, index)
+}
+
+function openLayer(year: number, index: number) {
+  const sha = props.report.snapshots[index].sha
   if (props.groups) {
     const { dimension, nested, top, keys } = props.groups
     emit('select', { kind: 'group', key: keys[year], scope: { dimension, nested, top }, sha })
@@ -71,9 +84,11 @@ function selectLayer(event: MouseEvent, year: number) {
     <div class="section-title">
       <h2><span class="section-mark" aria-hidden="true">A—A′</span>{{ t.section }}<small>{{ hint }}</small></h2>
       <slot name="mode"/>
+    </div>
+    <div v-if="hasLines || report.faults.length" class="chart-guidance">
+      <p v-if="hasLines" class="chart-hint">{{ touch ? t.touchHint : t.hint }}</p>
       <span v-if="report.faults.length" class="fault-key"><i/>{{ t.faults }} ({{ report.faults.length }}) · {{ touch ? t.touchFault : t.faultHint }}</span>
     </div>
-    <p v-if="hasLines" class="chart-hint">{{ touch ? t.touchHint : t.hint }}</p>
     <div ref="frame" class="frame">
       <svg v-if="hasLines" class="plot" :data-mode="percent ? t.share : t.lineCount" :viewBox="`0 0 ${w} ${h}`" role="img" :aria-label="t.section"
         @mousemove="hover = locate($event)" @mouseleave="hover = undefined" @blur.capture="hover = undefined">
@@ -86,7 +101,8 @@ function selectLayer(event: MouseEvent, year: number) {
           </pattern>
         </defs>
         <g :transform="`translate(${left} 40)`">
-          <g v-for="(layer, i) in chart.layers" :key="layer.year">
+          <g v-for="(layer, i) in chart.layers" :key="layer.year"
+            :class="{ muted: active !== undefined && active !== layer.year, highlighted: active === layer.year }">
             <path class="layer" :d="layer.d" :data-layer="layer.year" :data-year="groups ? undefined : layer.year"
               :data-group="groups ? labelFor(layer.year) : undefined" :fill="mineral(i, groups?.keys[i] === '')"
               @click="selectLayer($event, layer.year)"/>
@@ -115,7 +131,11 @@ function selectLayer(event: MouseEvent, year: number) {
     </details>
     <div v-if="hasLines" class="legend">
       <strong>{{ groups ? t.group[groups.dimension] : t.cohorts }}</strong>
-      <span v-for="(layer, i) in chart.layers" :key="layer.year"><i :style="{ background: mineral(i, groups?.keys[i] === '') }"/>{{ labelFor(layer.year) }}</span>
+      <button v-for="(layer, i) in chart.layers" :key="(groups?.dimension ?? 'year') + labelFor(layer.year)"
+        @mouseenter="pointed = layer.year" @mouseleave="pointed = undefined"
+        @focus="focused = layer.year" @blur="focused = undefined" @click="selectLegend(layer.year)">
+        <i :style="{ background: mineral(i, groups?.keys[i] === '') }"/>{{ labelFor(layer.year) }}
+      </button>
     </div>
   </section>
 </template>

@@ -24,12 +24,13 @@ export class PathRecorder {
       if (previous != null) events[id].push([slice, null])
       return
     }
-    const origins = [...file.origins.keys()].map(sha => {
+    const sources = [...file.origins].map(([sha, count]) => {
       const index = this.commits.get(sha)
       if (index === undefined) throw new Error('blame 来源不在可达历史中')
-      return index
-    }).sort((a, b) => a - b)
-    const state: PathState = { lines: file.lines, origins }
+      return { index, count }
+    }).sort((a, b) => a.index - b.index)
+    const state: PathState = { lines: file.lines, origins: sources.map(s => s.index) }
+    if (sources.length > 1) state.originLines = sources.map(s => s.count)
     if (file.total >= 10000 && blob && bytes !== undefined) {
       if (!this.content.has(blob)) this.content.set(blob, this.content.size)
       state.large = { content: this.content.get(blob)!, bytes }

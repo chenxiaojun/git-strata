@@ -4,10 +4,20 @@ import { createProjection, project } from '../../src/shared/projection'
 import type { StrataReport } from '../../src/shared/schema'
 import { normal } from '../fixtures/report'
 
-test('语言按文件名优先，扩展名不区分大小写，未知后缀保留', () => {
+test('语言按文件名优先，扩展名不区分大小写，未知后缀归入其他', () => {
   expect(['src/a.TSX','a.c','b.cpp','a.py','x.rs','x.go','a.vue','Makefile','ci/Dockerfile',
-    'a/CMakeLists.txt','a.foo','README','.hidden','a.tcl','a.lua','a.h','a.hpp'].map(languageOf)).toEqual([
-    'TypeScript','C','C++','Python','Rust','Go','Vue','Makefile','Dockerfile','CMake','.foo','','','Tcl','Lua','C','C++'])
+    'a/CMakeLists.txt','a.in','a.ac','a.conf','a.def','README','.hidden','a.tcl','a.lua','a.h','a.hpp'].map(languageOf)).toEqual([
+    'TypeScript','C','C++','Python','Rust','Go','Vue','Build','Build','Build','Build','Build','Config','','Text','','Tcl','Lua','C','C++'])
+})
+
+test('构建文件优先于通用后缀，配置和纯文本分别合并', () => {
+  for (const [bucket, names] of Object.entries({
+    Build: 'GNUmakefile Makefile.win a.mk a.cmake configure a.am a.m4 Dockerfile.dev a.gradle build.gradle.kts a.vcxproj',
+    Config: 'a.cfg a.ini a.env .env .env.example .gitignore .editorconfig',
+    Text: 'a.txt a.RST LICENSE COPYING README',
+    Markdown: 'README.md', Shell: 'a.sh', Ruby: 'a.rb', JSON: 'a.json', YAML: 'a.yml a.yaml',
+    TOML: 'a.toml', XML: 'a.xml', HTML: 'a.html', CSS: 'a.css', SQL: 'a.sql', Java: 'a.java'
+  })) for (const name of names.split(' ')) expect(languageOf('src/' + name), name).toBe(bucket)
 })
 
 function fixture(paths: string[]): StrataReport {
@@ -31,13 +41,13 @@ test('--include src 下钻一级，直属文件留在 src/，根文件与跨目�
 })
 
 test('峰值 Top 8 + 其他，修改、删除重建、重叠排除与恢复逐片对照全量', () => {
-  const source = fixture(Array.from({length: 11}, (_,i) => 'd'+i+'/a.ext'+i))
+  const source = fixture(['in','ac','ts','py','rs','go','vue','js','lua','c','cpp'].map((ext,i) => 'd'+i+'/a.'+ext))
   source.events[10].push([1,null],[2,0])
   source.events[3].push([1,8])
   const report = project(source)
   const update = createProjection(report)
-  expect(update.groups('language',[0,2]).keys).toEqual(['.ext10','.ext9','.ext3','.ext8','.ext7','.ext6','.ext5','.ext4',''])
-  for (const rules of [[],['d9/**'],['d9/**','d9/a.ext9'],['d9/a.ext9'],['**'],[]]) {
+  expect(update.groups('language',[0,2]).keys).toEqual(['C++','C','Lua','Python','JavaScript','Vue','Go','Rust',''])
+  for (const rules of [[],['d9/**'],['d9/**','d9/a.c'],['d9/a.c'],['**'],[]]) {
     const actual = update(rules)
     const full = project(source,rules)
     expect(actual.snapshots).toEqual(full.snapshots)
@@ -50,7 +60,7 @@ test('峰值 Top 8 + 其他，修改、删除重建、重叠排除与恢复逐�
           if (rules.length && (rules[0] === '**' || id === 9)) return
           const state = source.events[id].findLast(([slice]) => slice <= i)?.[1]
           if (state == null) return
-          const key = dim === 'directory' ? 'd'+id+'/' : '.ext'+id
+          const key = dim === 'directory' ? 'd'+id+'/' : languageOf(source.paths[id])
           expected[keys.indexOf(keys.includes(key) ? key : '')] += state+2
         })
         expect(lines[i]).toEqual(expected)

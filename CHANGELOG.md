@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.2 — 2026-12-31
+
+- Hover or focus a legend button to highlight a layer. Click to inspect its last nonempty snapshot in the selection. / 悬停或聚焦图例按钮可高亮对应图层，点击查看选区内该层最后有数据的切片。
+- Show the share of surviving lines authored in the last 365 days across the page, PNG, Markdown and shared HTML. Flag shorter ranges. / 页面、PNG、Markdown 与分享 HTML 统一显示末片中近 365 天写入的存活行占比，选区不足一年时注明跨度。
+- Show the five most changed files in the selection with their last modification dates. Switch to full history for threshold-based hotspots. / 热点区默认显示选区修改次数前五的文件及最近修改日期，可切回按阈值筛选的全历史热点。
+- Collapse threshold details, merge single directory chains and explain partial commit coverage next to linked commits. / 断层抽屉默认折叠判定详情，合并只有一个改动分支的冗余祖先目录，在关联提交旁说明覆盖限制。
+- Keep both desktop chart controls fixed on the title row. Interaction tips and the major shifts legend share the second row. / 桌面图表切换维度和纵轴时按钮位置固定，操作提示与大幅变动图例独占第二行。
+- Group build files, configuration and plain text as Build, Config and Text. The chart, PNG and Markdown use the same eight peak-ranked groups plus Other. / 构建、配置和纯文本文件分别归入 Build、Config、Text，图表、PNG 和 Markdown 统一按选区峰值取前八组，其余归入「其他」。
+- Show the three largest contributors to Other in the drawer and list them in Markdown when Other reaches 5% of lines at the end of the selection. / 「其他」抽屉显示组内占比前三项，选区末片「其他」占总行数达 5% 时，Markdown 摘要同步列出主要构成。
+- Label full-history hotspots in cropped views and refine Chinese ranking labels. / 裁剪时间窗后热点抽屉标明「全历史」，统一中文排行文案。
+
 ## v0.4.1 — 2026-12-31
 
 - Align surviving lines, commit counts, directory shares and the five most changed files across the page, PNG, Markdown and reopened HTML. / 统一页面、PNG、Markdown 和重开 HTML 的存活行数、提交数、目录占比与选区修改次数前五。

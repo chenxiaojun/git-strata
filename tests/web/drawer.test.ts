@@ -55,7 +55,7 @@ test('目录提示仅随目录列表显示，中文表头与提交控件顺序�
       expect(root.textContent!.includes(zh.nestedHint)).toBe(kind === 'layer')
       if (kind === 'layer') {
         expect(root.querySelector('.rank-heading')!.textContent).toBe('行数')
-        expect([...root.querySelectorAll('section h3')].map(el => el.textContent)).toEqual(['目录 · Top 10', '文件 · Top 10'])
+        expect([...root.querySelectorAll('section h3')].map(el => el.textContent)).toEqual(['目录 · 前 10', '文件 · 前 10'])
         expect(zh.files).toBe('文件数')
         expect(root.querySelector('.drawer-head + .drawer-body .nested-hint')).toBeTruthy()
       }
@@ -84,10 +84,16 @@ test('归因覆盖状态矩阵 EN/ZH、限制、进度及候选保留', async ()
     try {
       const text = root.textContent!
       const labels = { complete: t.attributionComplete, partial: t.attributionPartial, timeout: t.attributionTimeout, skipped: t.attributionSkipped, invalidated: t.attributionInvalidated }
-      expect(text).toContain(status ? labels[status] : t.attributionMissing)
+      if (status === 'partial') {
+        const hint = root.querySelector('.linked-commits .attribution-status')!
+        expect(hint.textContent).toContain(t.manyFiles)
+        expect(text).not.toContain(t.attributionPartial)
+        expect(text).not.toContain(t.limitPaths)
+      } else expect(text).toContain(status ? labels[status] : t.attributionMissing)
       if (status && ['partial','timeout','skipped'].includes(status)) {
-        expect(text).toContain(t.attributionProgress + ': 17 / 9')
-        for (const key of ['limitTotalTime','limitPaths','limitRename','limitWindowCandidates','limitCandidates','limitShallow','limitTime','limitOutput','limitTotalOutput','limitTriggers'] as const) expect(text).toContain(t[key])
+        const coverage = status === 'partial' ? root.querySelector('.linked-commits small')!.getAttribute('title') : text
+        expect(coverage).toContain(t.attributionProgress + ': 17 / 9')
+        for (const key of ['limitTotalTime','limitPaths','limitRename','limitWindowCandidates','limitCandidates','limitShallow','limitTime','limitOutput','limitTotalOutput','limitTriggers'] as const) expect(coverage).toContain(t[key])
       }
       expect(text).not.toMatch(/total_time|trigger_paths|rename_boundary|window_candidates|total_output/)
       if (status === 'complete' && !candidates) expect(text).toContain(t.attributionEmpty)

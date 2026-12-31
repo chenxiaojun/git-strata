@@ -16,8 +16,7 @@ import Toolbar from './components/Toolbar.vue'
 import StrataChart from './components/StrataChart.vue'
 import { createProjection } from '../shared/projection'
 import { pathPattern } from '../shared/exclusions'
-import { selection, command, type Range } from './chart/view'
-import { diagnose } from './chart/diagnosis'
+import { selection, lastChange, command, type Range } from './chart/view'
 import { en } from './i18n/en'
 import { zh } from './i18n/zh'
 
@@ -41,9 +40,13 @@ const report = computed(() => selection(projected.value, range.value, patterns.v
 const groups = computed(() => {
   // 先应用排除集合，再读取同一索引的区间计数。
   if (dimension.value === 'year' || !projected.value.paths.length) return
-  return project.groups(dimension.value, range.value)
+  return dimension.value === 'language' ? report.value.languageGroups : project.groups('directory', range.value)
 })
-const diagnosis = computed(() => diagnose(report.value.snapshots))
+const diagnosis = computed(() => report.value.diagnosis)
+const fullHistory = ref(false)
+const hotFiles = computed(() => fullHistory.value
+  ? report.value.hotspots.slice(0, expanded.value ? undefined : 20)
+  : report.value.topChanges)
 const cli = computed(() => command(original.value, patterns.value))
 const toast = ref<{ pattern: string; path: string; lines: number }>()
 let timeout: ReturnType<typeof setTimeout>
@@ -66,7 +69,7 @@ function restore(pattern?: string) {
 }
 function lastLayer(mode?: string) {
   const snap = report.value.snapshots.at(-1)
-  if (snap) select({ kind: 'summary', sha: snap.sha, years: mode === 'early' ? diagnosis.value.earlyYears : undefined, distribution: mode === 'age' })
+  if (snap) select({ kind: 'summary', sha: snap.sha, recent: mode === 'recent', distribution: mode === 'age' })
 }
 
 const sheet = ref<HTMLElement>()
@@ -153,16 +156,26 @@ const stats = computed(() => [
         </template>
         <TimeRange v-if="original.snapshots.length > 2" v-model="range" :snapshots="original.snapshots" :t="t"/>
       </StrataChart>
-      <section v-if="report.hotspots.length" class="hotspots">
-        <h2>{{ t.fullHotspots }} · {{ report.hotspots.length }}</h2>
-        <button v-for="item in expanded ? report.hotspots : report.hotspots.slice(0, 20)" :key="item.path" @click="select({ kind: 'hotspot', path: item.path })">
-          <code>{{ item.path }}</code><span>{{ t.changes }} · {{ item.count }} ↗</span>
+      <section v-if="report.hotspots.length || report.modifications?.length" class="hotspots">
+        <div class="hotspot-heading">
+          <h2>{{ fullHistory ? t.fullHotspots + ' · ' + report.hotspots.length : t.windowTop }}</h2>
+          <div class="axis-toggle">
+            <button :aria-pressed="!fullHistory" @click="fullHistory = false">{{ t.selection }}</button>
+            <button :aria-pressed="fullHistory" @click="fullHistory = true">{{ t.fullHistory }}</button>
+          </div>
+        </div>
+        <p v-if="!hotFiles.length">{{ t.none }}</p>
+        <button v-for="item in hotFiles" :key="item.path" class="hot-file"
+          @click="select({ kind: 'hotspot', path: item.path, windowCommits: fullHistory ? undefined : item.commits })">
+          <code>{{ item.path }}</code>
+          <time>{{ t.modified }} {{ lastChange(report, item.commits) }}</time>
+          <span>{{ t.changes }} · {{ item.count }} ↗</span>
         </button>
-        <button v-if="report.hotspots.length > 20" :aria-expanded="expanded" @click="expanded = !expanded">
+        <button v-if="fullHistory && report.hotspots.length > 20" :aria-expanded="expanded" @click="expanded = !expanded">
           {{ expanded ? t.collapse : t.expand + ' (' + report.hotspots.length + ')' }}
         </button>
       </section>
-      <DrillDrawer v-if="selected" :report="report" :selection="selected" :t="t" :patterns="patterns" :full-report="projected" @exclude="exclude" @restore="restore" @navigate="select" @close="selected = undefined">
+      <DrillDrawer v-if="selected" :recent="report.recent" :report="report" :selection="selected" :t="t" :patterns="patterns" :full-report="projected" @exclude="exclude" @restore="restore" @navigate="select" @close="selected = undefined">
         <UndoToast v-if="toast" :toast="toast" :t="t" @undo="restore"/>
       </DrillDrawer>
       <UndoToast v-else-if="toast" :toast="toast" :t="t" @undo="restore"/>

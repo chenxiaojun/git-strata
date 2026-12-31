@@ -157,16 +157,17 @@ test('首页三项统计与三张洞察卡，最大变动和虚线打开同一�
 
 test.describe('触屏短历史', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } })
-  test('提示点按，卡片与抽屉只展示实际写入年份', async ({ page, offlineUrl }) => {
+  test('提示点按，短选区标明不足一年并可钻探', async ({ page, offlineUrl }) => {
     expect(page.url()).toBe(offlineUrl)
     await expect(page.locator('.chart-hint')).toContainText('Tap a layer')
     await page.locator('.language').tap()
     await expect(page.locator('.chart-hint')).toContainText('点按色层')
     await expect(page.locator('.fault-key')).toContainText('点按虚线检查变动')
-    const early = page.locator('.metrics button').first()
-    await expect(early.locator('span')).toHaveText('当前行中早期代码占比 · 2020')
-    await early.tap()
-    await expect(page.locator('#drill-title')).toHaveText('当前行中早期代码占比 · 2020')
+    const recent = page.locator('.metrics button').first()
+    await expect(recent.locator('span')).toContainText('近 1 年代码占比')
+    await expect(recent.locator('small')).toHaveText('· 选区跨度不足 1 年')
+    await recent.tap()
+    await expect(page.locator('#drill-title')).toHaveText('近 1 年代码占比')
     await expect(page.locator('.readings')).toContainText('2,000')
   })
 })

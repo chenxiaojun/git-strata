@@ -10,7 +10,7 @@ body, h1, h2, p, dl, dd { margin: 0; }
 }
 .wrap { width: min(91%, 1390px); margin-inline: auto; }
 header { border-bottom: 1px solid var(--rule); }
-.tools, .wordmark, button, .repository, .branch, dl, .info, .section-title, h2, .fault-key, .legend, .legend span {
+.tools, .wordmark, button, .repository, .branch, dl, .info, .section-title, h2, .fault-key, .legend, .legend button {
   display: flex; align-items: center;
 }
 .tools { flex-wrap: wrap; min-height: 72px; gap: 20px; }
@@ -40,7 +40,9 @@ dt, .legend strong { color: var(--muted); }
 dd { font: 500 clamp(21px, 2vw, 31px)/1.1 var(--mono); margin-top: 7px; letter-spacing: -.05em; }
 .warning { color: var(--loss); margin-bottom: 18px; }
 .profile { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); }
-.section-title { justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 0 5px; }
+.section-title, .chart-guidance { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.section-title { padding: 16px 0 5px; }
+.chart-guidance { display: flex; align-items: center; row-gap: 4px; }
 h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
 .section-mark { color: var(--accent); font-size: 14px; letter-spacing: 0; white-space: nowrap; }
 .fault-key { font: 13px var(--mono); gap: 10px; }
@@ -48,7 +50,8 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
 .frame { height: clamp(340px, 54vh, 680px); }
 .plot { display: block; width: 100%; height: 100%; cursor: crosshair; font: 12px var(--mono); }
 .layer { cursor: pointer; pointer-events: fill; stroke: var(--outline); stroke-width: 1; stroke-linejoin: round; }
-.layer:hover { stroke: var(--ink); stroke-width: 1.7; }
+.plot .muted { opacity: .18; }
+.highlighted .layer, .layer:hover { stroke: var(--ink); stroke-width: 1.7; }
 .axes { fill: var(--muted); }
 .grid { stroke: var(--grid); fill: none; }
 .ruler { stroke: var(--ink); stroke-width: .9; }
@@ -56,7 +59,7 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
 .fault:hover path[stroke="currentColor"] { stroke-width: 3; }
 .empty { display: grid; place-items: center; height: 100%; text-align: center; color: var(--muted); }
 .legend { gap: 12px clamp(15px, 2vw, 36px); flex-wrap: wrap; border-top: 1px solid var(--rule); padding: 22px 0; }
-.legend span { gap: 8px; font: 14px var(--mono); }
+.legend button { padding: 0 2px; gap: 8px; font: 14px var(--mono); }
 .legend i { width: 22px; height: 13px; border: 1px solid var(--outline); }
 @media (max-width: 760px) {
   .tools { min-height: 60px; gap: 10px; }
@@ -74,7 +77,7 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
   .fault-key i { width: 16px; }
   .legend strong { width: 100%; }
   .legend { padding: 16px 0; }
-  .legend span { font-size: 12px; gap: 5px; }
+  .legend button { font-size: 12px; gap: 5px; }
   .legend i { width: 16px; }
 }
 @media (max-width: 450px) {
@@ -89,8 +92,14 @@ h2 { gap: 14px; font-size: 17px; letter-spacing: -.02em; font-weight: 600; }
 .exports button:disabled { opacity: .5; cursor: default; }
 .language { margin-left: 0; }
 .hotspots { margin-top: 30px; }
-.hotspots h2 { margin-bottom: 12px; }
-.hotspots button { width: 100%; padding: 12px 0; justify-content: space-between; border-top: 1px solid var(--rule); }
+.hotspot-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.hot-file time { margin-left: auto; font-weight: normal; color: var(--muted); white-space: nowrap; }
+@media (max-width: 640px) {
+  .hot-file { flex-wrap: wrap; }
+  .hot-file time { order: 1; width: 100%; text-align: left; }
+  .hot-file code { flex: 1; }
+}
+.hotspots > button { width: 100%; padding: 12px 0; justify-content: space-between; border-top: 1px solid var(--rule); }
 .hotspots code { overflow-wrap: anywhere; text-align: left; }
 .hotspots span { color: var(--accent); flex-shrink: 0; }
 @media (max-width: 800px) {
@@ -137,6 +146,11 @@ textarea { width: 100%; min-height: 100px; }
 .section-title small { display: block; font: normal 14px/1.4 system-ui; color: var(--muted); letter-spacing: normal; text-transform: none; }
 .axis-toggle { display: flex; border: 1px solid var(--ink); }
 .axis-toggle button { padding: 0 14px; }
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .axis-toggle button { padding-inline: 8px; }
+  .section-title small { font-size: 13px; }
+  .fault-key { font: 12px system-ui, sans-serif; }
+}
 .axis-toggle button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 button:disabled { opacity: .5; cursor: default; }
 .fault-events button { display: grid; grid-template-columns: 11ch minmax(100px, 16em) 10ch 20px; width: fit-content; max-width: 100%; gap: 12px; text-align: left; padding: 8px; }
@@ -155,7 +169,11 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .chart-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .chart-controls button { white-space: nowrap; }
-.legend span { max-width: 100%; overflow-wrap: anywhere; }
+@media (min-width: 1100px) {
+  .section-title, .section-title h2, .chart-controls, .chart-guidance { flex-wrap: nowrap; }
+  .chart-controls, .fault-key { flex-shrink: 0; }
+}
+.legend button { max-width: 100%; overflow-wrap: anywhere; }
 .legend i { flex-shrink: 0; }
 .leaders summary { cursor: pointer; color: var(--accent); }
 .leaders { padding-block: 6px; font: 13px/1.7 var(--mono); overflow-wrap: anywhere; }

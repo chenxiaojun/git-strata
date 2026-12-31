@@ -2,6 +2,7 @@ import { mineralToken } from '../chart/palette'
 import type { Groups } from '../../shared/dimensions'
 import { groupLabel } from '../chart/groups'
 import { history, type SelectionReport } from '../chart/view'
+import { recentText } from '../chart/diagnosis'
 import { rankings } from './summary'
 import type { Labels } from '../i18n/en'
 import { download } from './html'
@@ -46,7 +47,7 @@ export async function exportPng(svg: SVGSVGElement, report: SelectionReport, t: 
     }
     details.push(line)
   }
-  row([t.scope + ' ' + (report.analysis.include.join(', ') || t.allScope), history(report)])
+  row([t.scope + ' ' + (report.analysis.include.join(', ') || t.allScope), history(report), recentText(report.diagnosis, t)])
   row([t.topDirectories, directories])
   row([t.windowTop, ...(files.length ? files : [t.none])])
   const top = 72 + details.length * 18

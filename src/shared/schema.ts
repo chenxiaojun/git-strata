@@ -1,6 +1,7 @@
 export type Counts = Record<number, number>
 export interface Commit {
   sha: string
+  authoredAt?: number
   authorYear: number
   committedAt: number
   subject: string
@@ -71,6 +72,8 @@ export interface Hotspot {
 export interface PathState {
   lines: Counts
   origins: number[]
+  // 多来源文件按 origins 顺序保存各提交的存活行数，单来源直接用文件总行数。
+  originLines?: number[]
   large?: { content: number; bytes: number }
 }
 export interface PathHistory {

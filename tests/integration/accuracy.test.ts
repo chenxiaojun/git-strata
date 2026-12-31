@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { recentCode } from '../../src/web/chart/diagnosis.js'
 import { project } from '../../src/shared/projection.js'
 import { analyze } from '../../src/core/analyzer.js'
 import { Git } from '../../src/core/git/runner.js'
@@ -17,6 +18,7 @@ async function compare(path: string, slices: number) {
     const binary = new Map<string, BlobInfo>()
     await classify(git, files.values(), binary)
     const expected: Counts = {}
+    let recent = 0
     for (const [name, blob] of files) {
       if (binary.get(blob)?.binary) continue
       const perPath: Counts = {}
@@ -25,6 +27,8 @@ async function compare(path: string, slices: number) {
       for await (const line of git.records(args, '\n')) {
         const match = /^author-time (\d+)$/.exec(line)
         if (!match) continue
+        const age = snapshot.timestamp - Number(match[1])
+        if (age >= 0 && age <= 365 * 86400) recent++
         const year = new Date(Number(match[1]) * 1000).getUTCFullYear()
         expected[year] = (expected[year] ?? 0) + 1
         perPath[year] = (perPath[year] ?? 0) + 1
@@ -34,11 +38,24 @@ async function compare(path: string, slices: number) {
       expect(key).not.toBeNull()
       expect(result.report.states[key!].lines, name).toEqual(perPath)
     }
+    expect(recentCode(result.report, slice, [])?.lines ?? 0).toBe(recent)
     expect(snapshot.cohortLines, snapshot.sha).toEqual(expected)
     expect(snapshot.totalLines).toBe(Object.values(expected).reduce((a,b) => a+b, 0))
   }
   return result
 }
+
+test('同一年同一文件跨越 365 天边界，增量和逐行 blame 精确到秒', async () => {
+  const time = Date.UTC(2024, 6, 1) / 1000
+  await withRepo([
+    { time: time-1, files: { 'a.ts': 'old\nold2\n' } },
+    { time, files: { 'a.ts': 'old\nold2\nkept\n' } },
+    { time: time+365*86400, files: { 'a.ts': 'old\nold2\nkept\nnew\n' } }
+  ], async path => {
+    const { report } = await compare(path, 3)
+    expect(recentCode(report, report.snapshots.length-1, [])?.lines).toBe(2)
+  })
+})
 
 test('删除后同内容重建、路径改名、跨切片改回原文均重算，未触及文件复用', async () => {
   const revisions: Revision[] = [
