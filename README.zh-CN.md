@@ -2,19 +2,24 @@
 
 查看 Git 历史中每一年写下的代码还剩多少行，点击岩层追溯相关文件和提交。
 
-[English](README.md)
+**[Live Demo · Redis](https://chenxiaojun.github.io/git-strata/)** · [English](README.md)
 
-安装 Node.js 22+ 和 Git 后，在本地仓库中按需运行以下命令。
+在本地 Git 仓库中运行以下命令打开预览。需要 Node.js 22+ 和 Git，按 Ctrl+C 停止服务。
 
 ```sh
 npx git-strata
+```
+
+![Redis 2011 年 10 月断层，排除 deps/ 后按语言高亮 C 代码](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
+
+点击 Redis 的 **2011-10** 断层，查看 `deps/jemalloc` 的贡献。排除 `deps/` 后，净变化从 **+66,094** 行变为 **−3,819** 行。
+
+导出离线报告时，可以分析整个仓库，也可以只看 `src/` 目录。从源码运行请看[开发与测试](#开发与测试)。
+
+```sh
 npx git-strata --out strata.html
 npx git-strata --include src --out strata-src.html
 ```
-
-第一条命令打开本地预览，按 Ctrl+C 停止服务。第二条命令导出交互式离线 HTML。仓库中有 `src/` 目录时，可用第三条命令单独导出该目录的报告。从源码运行请看[开发与测试](#开发与测试)。
-
-![地质勘探图谱展示 nvm 仓库从 2010 年到 2025 年的岩层变化](assets/light.png)
 
 ## 如何读图
 
@@ -27,7 +32,11 @@ npx git-strata --include src --out strata-src.html
 - **定位频繁修改的文件。** 热点文件在整个主线历史中的修改次数位列前 5%，且至少修改过 5 次。分界处并列的文件全部纳入。首次创建不计次数，Git 识别出的重命名继承原计数，单纯改名不增加次数。
 - **离线分享。** 通过 `file://` 直接打开单文件 HTML，断网后仍能钻探、切换语言与主题、再次导出 HTML，或将图表导出为 2 倍分辨率的 PNG。空报告仍可导出 HTML。
 
-![暗房地震仪在同一份 nvm 本地报告上显示准星读数](assets/dark.png)
+## 双主题
+
+![地质勘探图谱展示 nvm 仓库从 2010 年到 2025 年的岩层变化](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/light.png)
+
+![暗房地震仪在同一份 nvm 本地报告上显示准星读数](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/dark.png)
 
 ## 存活行数如何计算
 

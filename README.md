@@ -2,19 +2,24 @@
 
 See how many lines from each year survived in your Git history, then click a layer to find the files and commits behind it.
 
-[简体中文](README.zh-CN.md)
+**[Live Demo · Redis](https://chenxiaojun.github.io/git-strata/)** · [简体中文](README.zh-CN.md)
 
-Run these commands inside a local repository with Node.js 22+ and Git installed.
+Run this in a local repository with Node.js 22+ and Git. Press Ctrl+C to stop the preview.
 
 ```sh
 npx git-strata
+```
+
+![Inspect the October 2011 Redis shift, exclude deps/ and highlight C by language](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
+
+Open the **2011-10** shift in Redis to see how much came from `deps/jemalloc`. Excluding `deps/` changes the net count from **+66,094** to **−3,819** lines.
+
+Save an offline report for the whole repository or just its `src/` directory. To run from source, see [Development](#development).
+
+```sh
 npx git-strata --out strata.html
 npx git-strata --include src --out strata-src.html
 ```
-
-The first command opens a local preview. Press Ctrl+C to stop it. The second saves an interactive HTML report. If your repository has a `src/` directory, the third saves a report limited to that directory. To run from source, follow [Development](#development).
-
-![Geological Survey Atlas showing the nvm repository from 2010 to 2025](assets/light.png)
 
 ## Read the section
 
@@ -27,7 +32,11 @@ The **Geological Survey Atlas** starts in English. Switch to Chinese or the **Da
 - **Find repeated edits.** Hotspots rank in the top 5% of files by first-parent modifications and have at least five edits. Ties qualify. Creation adds no edit. Detected renames carry the count forward. A pure rename adds no edit.
 - **Take it offline.** Open the HTML directly with `file://`. Drill down, switch languages and themes, save another HTML copy or export a 2× PNG of the chart. Empty reports still support HTML export.
 
-![Darkroom Seismograph with a crosshair on the same local nvm report](assets/dark.png)
+## Themes
+
+![Geological Survey Atlas showing the nvm repository from 2010 to 2025](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/light.png)
+
+![Darkroom Seismograph with a crosshair on the same local nvm report](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/dark.png)
 
 ## How survival is measured
 

@@ -24,9 +24,7 @@
     "README.md",
     "README.zh-CN.md",
     "CHANGELOG.md",
-    "LICENSE",
-    "assets/light.png",
-    "assets/dark.png"
+    "LICENSE"
   ],
   "scripts": {
     "analyze": "tsx src/cli/index.ts --json",
