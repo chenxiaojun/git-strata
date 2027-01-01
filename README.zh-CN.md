@@ -12,7 +12,7 @@ npx git-strata
 
 ![Redis 2011 年 10 月断层，排除 deps/ 后按语言高亮 C 代码](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
 
-点击 Redis 的 **2011-10** 断层，查看 `deps/jemalloc` 的贡献。排除 `deps/` 后，净变化从 **+66,094** 行变为 **−3,819** 行。
+在 Redis 演示图上点击 **2011-10** 虚线，或展开 shifts 列表选择 **2011-10**。该断层对应一个采样区间，可能包含多次提交。在抽屉中查看 `deps/jemalloc` 的贡献。排除 `deps/` 后，净变化从 **+66,094** 行变为 **−3,819** 行。
 
 导出离线报告时，可以分析整个仓库，也可以只看 `src/` 目录。从源码运行请看[开发与测试](#开发与测试)。
 
@@ -68,7 +68,7 @@ Redis 端到端基准记录为 **379.20s → 68.86s（提速 5.51×）**。复�
 
 JSON 报告使用 `schemaVersion: 3`。公共 `commits` 池保存提交元信息，切片钻探、来源、区间、触及和修改记录引用其下标；`paths`、`states` 与逐路径 `events` 编码可恢复历史。旧版消费者需迁移，字典下标不是提交 ID，部分归因候选也不是完整来源。
 
-缓存 schema、algorithm 版本为 3，filter 版本为 4；旧缓存自动忽略并重新计算。包含/排除作用域与忽略修订选项参与缓存键。热缓存复用报告，不重新调查来源。
+缓存使用 schema v3、algorithm v4 和 filter v4。旧缓存自动忽略并重新计算。包含/排除作用域与忽略修订选项参与缓存键。热缓存复用报告，不重新调查来源。
 
 ## 命令行参数
 

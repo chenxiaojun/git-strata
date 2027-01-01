@@ -12,7 +12,7 @@ npx git-strata
 
 ![Inspect the October 2011 Redis shift, exclude deps/ and highlight C by language](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
 
-Open the **2011-10** shift in Redis to see how much came from `deps/jemalloc`. Excluding `deps/` changes the net count from **+66,094** to **−3,819** lines.
+In the Redis demo, click the **2011-10** dashed line on the chart or expand the shifts list and select **2011-10**. The shift covers a sampling interval that can include multiple commits. Inspect `deps/jemalloc` in the drawer. Excluding `deps/` changes the net count from **+66,094** to **−3,819** lines.
 
 Save an offline report for the whole repository or just its `src/` directory. To run from source, see [Development](#development).
 
@@ -68,7 +68,7 @@ Coverage states are explicit: `complete` means investigation finished (possibly 
 
 JSON reports use `schemaVersion: 3`. A shared `commits` pool holds commit metadata; snapshot drilldowns, origins, intervals, touches and modification records reference its indices. `paths`, `states` and per-path `events` encode recoverable history. Consumers of older schemas must migrate; dictionary indices are not commit IDs and partial attribution is not a complete source list.
 
-Cache schema/algorithm versions are 3 and filter version is 4. Older caches are automatically ignored and recomputed. Include/exclude scopes and ignore-revision options participate in the cache key. A cache hit reuses the report without a fresh source investigation.
+The cache uses schema v3, algorithm v4 and filter v4. Older caches are automatically ignored and recomputed. Include/exclude scopes and ignore-revision options participate in the cache key. A cache hit reuses the report without a fresh source investigation.
 
 ## CLI
 
