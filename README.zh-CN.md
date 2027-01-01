@@ -4,11 +4,24 @@
 
 **[Live Demo · Redis](https://chenxiaojun.github.io/git-strata/)** · [English](README.md)
 
-在本地 Git 仓库中运行以下命令打开预览。需要 Node.js 22+ 和 Git，按 Ctrl+C 停止服务。
+## 安装
+
+直接运行（无需全局安装）：
 
 ```sh
 npx git-strata
 ```
+
+或全局安装：
+
+```sh
+npm install -g git-strata
+git-strata
+```
+
+需要 Node.js 22+ 和 Git。
+
+在本地 Git 仓库中运行命令打开预览，按 Ctrl+C 停止服务。
 
 ![Redis 2011 年 10 月断层，排除 deps/ 后按语言高亮 C 代码](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
 

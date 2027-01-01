@@ -4,11 +4,24 @@ See how many lines from each year survived in your Git history, then click a lay
 
 **[Live Demo · Redis](https://chenxiaojun.github.io/git-strata/)** · [简体中文](README.zh-CN.md)
 
-Run this in a local repository with Node.js 22+ and Git. Press Ctrl+C to stop the preview.
+## Install
+
+Run without a global installation:
 
 ```sh
 npx git-strata
 ```
+
+Or install it globally:
+
+```sh
+npm install -g git-strata
+git-strata
+```
+
+Requires Node.js 22+ and Git.
+
+Run the CLI in a local Git repository to open the preview. Press Ctrl+C to stop it.
 
 ![Inspect the October 2011 Redis shift, exclude deps/ and highlight C by language](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
 
