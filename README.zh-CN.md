@@ -23,13 +23,15 @@ git-strata
 
 在本地 Git 仓库中运行命令打开预览，按 Ctrl+C 停止服务。
 
-![Redis 2011 年 10 月断层，排除 deps/ 后按语言高亮 C 代码](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
+![查看 Redis 图中标记为 2011-10 的断层，排除 deps/ 后按语言高亮 C 代码](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
 
-## Redis 在 2011-10 的增长来自哪里？
+## Redis 在 2011 年 4 月至 10 月的增长来自哪里？
 
-Redis 在 **2011-10** 采样区间的净变化为 **+66,094** 行，很大一部分来自 `deps/`。排除 `deps/` 后，净变化变为 **−3,819** 行。
+在线演示基于 Redis 官方默认开发分支 `unstable`，固定在提交 [`2c5cf6da`](https://github.com/redis/redis/commit/2c5cf6da318c4f6ba4d9ad4528ce8f401c336ec0)，使用 36 个快照，覆盖 2009 年 3 月至 2026 年 12 月的代码演进历史。
 
-在演示中点击 **2011-10** 虚线，或展开 shifts 列表选择同名条目。在抽屉中查看 `deps/` 下的目录（如 `deps/jemalloc`），再排除 `deps/` 对比结果。该条目覆盖一个采样区间，可能包含多次提交。
+在 2011 年 4 月至 10 月的采样区间（图中标记为 `2011-10`），仓库的净变化为 **+66,094** 行。`deps/` 的净变化为 **+69,913** 行，主要来自 jemalloc 和 Lua。排除 `deps/` 后，其余文件的净变化为 **−3,819** 行。
+
+点击 **2011-10** 虚线，或展开 shifts 列表选择同名条目。在抽屉中查看各目录的变化，再排除 `deps/` 对比结果。
 
 ## 如何读图
 

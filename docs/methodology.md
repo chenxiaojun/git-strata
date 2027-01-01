@@ -100,6 +100,25 @@ The cache uses **schema v3, algorithm v4 and filter v4**. Reports live under `os
 
 Writes use a temporary file followed by an atomic rename. Reads validate metadata including the shallow boundary, the report checksum, schema and head SHA. Older or incompatible entries are ignored and recomputed. A hit reuses the stored report and its source investigation. Use `--no-cache` to bypass both reads and writes.
 
+## Demo Baseline & Reproducibility
+
+The [live demo](https://chenxiaojun.github.io/git-strata/) uses [Redis](https://github.com/redis/redis) at commit `2c5cf6da318c4f6ba4d9ad4528ce8f401c336ec0` (committed at `2026-12-30T11:47:26Z`) on `unstable`, the official default development branch. To reproduce the sampling interval, verify the full commit SHA before running the analysis. The branch tip can move and shift the sample dates.
+
+The report uses first-parent history and UTC timestamps. The JSON embedded in `site/index.html` records `schemaVersion: 3`, `slices: 36`, `include: []`, `exclude: []` and `ignoreRevs.requested: false` (equivalent to `respectIgnoreRevs: false`). Only the default filters applied during generation. The CLI included `deps/`.
+
+The interval spans multiple commits. The chart labels it by its ending month, `2011-10`.
+
+| Snapshot (UTC) | Commit | Surviving lines |
+| --- | --- | ---: |
+| 2011-04-01 | `f304f22b22b2d3a09b9ab533f4cdcf4632858861` | 46,797 |
+| 2011-10-05 | `623131d40895316970ccc36f35c0f56c1c23d55b` | 112,891 |
+
+The overall net change was **+66,094** lines. Of the **+69,913** lines under `deps/`, `deps/jemalloc` contributed **+40,446** and `deps/lua` contributed **+28,459**. Exclude `deps/**` interactively in the browser to see the net change of **−3,819** lines in the remaining files.
+
+The SHA-256 of `site/index.html` is `48a5ca49dbff1e9181823eccfeacf833a95179431e78f3dcb77bc259a7644c3b`. The project version was `0.4.2` when commit `a0cead4d` added the report. The HTML does not record the exact generation time, the git-strata version that generated it, or the full CLI invocation (including `--no-cache` and `--jobs`).
+
+The [Redis CLI benchmark](#redis-cli) used the same Redis commit and snapshot count. Its recorded command describes the performance test. We cannot confirm whether the demo used the same command.
+
 ## Benchmarks
 
 ### Redis CLI

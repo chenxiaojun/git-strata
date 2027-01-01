@@ -23,13 +23,15 @@ Requires Node.js 22+ and Git.
 
 Run the CLI in a local Git repository to open the preview. Press Ctrl+C to stop it.
 
-![Inspect the October 2011 Redis shift, exclude deps/ and highlight C by language](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
+![Inspect the Redis shift labeled 2011-10, exclude deps/ and highlight C by language](https://raw.githubusercontent.com/chenxiaojun/git-strata/main/assets/demo-jemalloc.gif)
 
-## What grew in Redis in October 2011?
+## What grew in Redis between April and October 2011?
 
-Redis recorded a net change of **+66,094** lines in the **2011-10** sampling interval. Much of the growth came from `deps/`. Excluding `deps/` brings the net change to **−3,819** lines.
+The live demo uses Redis's default development branch (`unstable`), pinned to commit [`2c5cf6da`](https://github.com/redis/redis/commit/2c5cf6da318c4f6ba4d9ad4528ce8f401c336ec0), with 36 snapshots spanning March 2009 to December 2026.
 
-In the demo, click the **2011-10** dashed line or select **2011-10** in the shifts list. Inspect directories under `deps/` such as `deps/jemalloc` in the drawer, then exclude `deps/` to compare. The entry covers one sampling interval and can include multiple commits.
+The April to October 2011 sampling interval (labeled `2011-10`) shows a net change of **+66,094** lines. The `deps/` directory accounted for **+69,913** lines, mostly from jemalloc and Lua. Excluding `deps/` reveals a net change of **−3,819** lines in the remaining files.
+
+Click the **2011-10** dashed line or select **2011-10** in the shifts list. Inspect the directories in the drawer, then exclude `deps/` to compare.
 
 ## Read the chart
 
